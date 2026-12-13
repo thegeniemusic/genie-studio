@@ -12,6 +12,8 @@ Usage:
   python3 scripts/social_oauth_setup.py --project <PROJECT_ID> --snapchat
   python3 scripts/social_oauth_setup.py --project <PROJECT_ID> --status
 """
+from __future__ import annotations
+
 import argparse
 import base64
 import getpass

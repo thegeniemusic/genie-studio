@@ -3,6 +3,8 @@
 GMix Studio Local Bridge for The Genie Cloud Run Marketing Engine.
 Reads JSON action payload on stdin and prints JSON result on stdout.
 """
+from __future__ import annotations
+
 import base64
 import json
 import os
