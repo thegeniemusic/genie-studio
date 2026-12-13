@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>GMix Mobile Stage Sheet</title>
+<link rel="icon" type="image/png" href="/brand/icon.png" />
+<link rel="apple-touch-icon" href="/brand/icon.png" />
+<style>
+  :root {
+    --bg: #08090C; --card: #12151C; --border: #232734; --text: #F1F5F9;
+    --dim: #94A3B8; --amber: #F59E0B; --amber-bg: rgba(245,158,11,0.16);
+    --green: #10B981; --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  body.light {
+    --bg: #FFFFFF; --card: #F8FAFC; --border: #CBD5E1; --text: #0F172A;
+    --dim: #475569; --amber: #B45309; --amber-bg: #FEF3C7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, sans-serif; padding-bottom: 84px; }
+  .bar {
+    position: sticky; top: 0; z-index: 10; background: var(--card); border-bottom: 1px solid var(--border);
+    padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  .m-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .m-logo { width: 22px; height: 22px; object-fit: contain; flex-shrink: 0; }
+  .m-logo-light { display: none; }
+  body.light .m-logo-dark { display: none; }
+  body.light .m-logo-light { display: block; }
+  .btn {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    padding: 6px 10px; border-radius: 7px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .btn-amber { background: var(--amber-bg); color: var(--amber); border-color: var(--amber); }
+  .wrap { padding: 16px 15px; max-width: 780px; margin: 0 auto; }
+  h1 { font-size: 22px; line-height: 1.2; margin-bottom: 4px; }
+  .backing { color: var(--amber); font-size: 15px; font-weight: 700; margin-bottom: 10px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .pill { font-family: var(--mono); font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 5px; background: var(--amber-bg); color: var(--amber); border: 1px solid rgba(245,158,11,0.35); }
+  .pill-dim { background: var(--card); color: var(--dim); border-color: var(--border); }
+  .links { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .links a { text-decoration: none; font-size: 12px; font-weight: 600; color: var(--text); background: var(--card); border: 1px solid var(--border); padding: 6px 10px; border-radius: 6px; }
+  .chart { font-family: var(--mono); font-size: 15px; line-height: 1.62; white-space: pre-wrap; word-break: break-word; }
+  .c-sec { font-weight: 800; color: var(--text); border-left: 3px solid var(--amber); padding-left: 7px; margin-top: 10px; }
+  .c-chord { font-weight: 800; color: var(--amber); }
+  .c-tab { font-size: 12.5px; color: #60A5FA; }
+  .nav-foot {
+    position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); border-top: 1px solid var(--border);
+    padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  @media print {
+    .bar, .nav-foot, .links { display: none !important; }
+    body { background: #FFF !important; color: #000 !important; padding: 0; }
+  }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <div class="m-brand">
+      <img class="m-logo m-logo-dark" src="/brand/symbol-amber.png" alt="The Genie" />
+      <img class="m-logo m-logo-light" src="/brand/symbol-black.png" alt="The Genie" />
+      <div style="font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" id="hdr">GMix Mobile</div>
+    </div>
+    <div style="display:flex;gap:5px;flex-shrink:0;">
+      <button class="btn" onclick="shift(-1)">♭ -1</button>
+      <button class="btn btn-amber" id="shift-lbl" onclick="shift(0,true)">0</button>
+      <button class="btn" onclick="shift(1)">♯ +1</button>
+      <button class="btn" onclick="document.body.classList.toggle('light')">☀︎</button>
+      <button class="btn" onclick="window.print()">PDF</button>
+    </div>
+  </div>
+  <div class="wrap" id="body">Loading sheet…</div>
+  <div class="nav-foot" id="nav-foot" style="display:none;">
+    <button class="btn" onclick="move(-1)">← Prev</button>
+    <span id="counter" style="font-family:var(--mono);font-size:12px;color:var(--dim);"></span>
+    <button class="btn btn-amber" onclick="move(1)">Next →</button>
+  </div>
+<script>
+const NOTES = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+const FLAT_MAP = {Db:'C#', 'D#':'Eb', Gb:'F#', 'G#':'Ab', 'A#':'Bb'};
+const CHORD_LINE_RE = /^\s*([A-G][#b]?(?:m|maj|min|dim|aug|sus|add)?\d*(?:\/[A-G][#b]?)?(?:\s+|\s*[-|]\s*|$)){2,}$/;
+const TAB_RE = /^\s*[eBGDAE]\|[-0-9hpb/\\~x\s|]{4,}/;
+const SEC_RE = /^\s*\[.+\]\s*$/;
+let items = [], idx = 0, semitones = 0;
+
+function transposeChordLine(line, delta) {
+  if (!delta) return line;
+  return line.replace(/([A-G])([#b]?)/g, (_, root, acc) => {
+    let n = root + acc;
+    if (FLAT_MAP[n]) n = FLAT_MAP[n];
+    const i = NOTES.indexOf(n);
+    if (i < 0) return root + acc;
+    return NOTES[(i + delta + 120) % 12];
+  });
+}
+
+function esc(s) { return String(s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+
+function renderChart(text) {
+  return (text || '').split('\n').map(line => {
+    if (SEC_RE.test(line)) return `<div class="c-sec">${esc(line)}</div>`;
+    if (TAB_RE.test(line)) return `<div class="c-tab">${esc(line)}</div>`;
+    if (CHORD_LINE_RE.test(line) && line.trim().length < 72) return `<div class="c-chord">${esc(transposeChordLine(line, semitones))}</div>`;
+    return `<div>${esc(line) || '&nbsp;'}</div>`;
+  }).join('');
+}
+
+function shift(d, reset=false) {
+  semitones = reset ? 0 : semitones + d;
+  document.getElementById('shift-lbl').textContent = semitones === 0 ? '0' : (semitones > 0 ? '+'+semitones : semitones);
+  render();
+}
+function move(d) {
+  idx = Math.max(0, Math.min(items.length - 1, idx + d));
+  semitones = 0;
+  document.getElementById('shift-lbl').textContent = '0';
+  render();
+  window.scrollTo(0, 0);
+}
+
+function render() {
+  const it = items[idx];
+  if (!it) { document.getElementById('body').textContent = 'Not found.'; return; }
+  const q = encodeURIComponent((it.title || '').replace(/\(.*?\)/g, ''));
+  const stLink = (it.links && it.links.songsterr_tab) || `https://www.songsterr.com/?pattern=${q}`;
+  const ugLink = (it.links && it.links.ultimate_guitar) || `https://www.ultimate-guitar.com/search.php?search_type=title&value=${q}`;
+  const msLink = (it.links && it.links.musescore) || `https://musescore.com/sheetmusic?text=${q}`;
+  document.getElementById('body').innerHTML = `
+    <h1>${esc(it.title)}</h1>
+    ${it.backing_track ? `<div class="backing">↳ ${esc(it.backing_track)} ${it.tempo_cue ? '['+esc(it.tempo_cue.toUpperCase())+']':''}</div>` : ''}
+    <div class="pills">
+      ${it.bpm ? `<span class="pill pill-dim">BPM ${esc(it.bpm)}</span>`:''}
+      ${it.key ? `<span class="pill pill-dim">Key ${esc(it.key)}</span>`:''}
+      ${it.tuning ? `<span class="pill pill-dim">${esc(it.tuning)}</span>`:''}
+      ${(it.patches||[]).map(p => `<span class="pill">${esc(p)}</span>`).join('')}
+    </div>
+    <div class="links">
+      <a href="${stLink}" target="_blank">🎸 Songsterr Tab</a>
+      <a href="${ugLink}" target="_blank">🎵 Ultimate Guitar</a>
+      <a href="${msLink}" target="_blank">🎼 MuseScore Sheet</a>
+    </div>
+    <div class="chart">${renderChart(it.notes_lyrics)}</div>
+  `;
+  if (items.length > 1) {
+    document.getElementById('nav-foot').style.display = 'flex';
+    document.getElementById('counter').textContent = `${idx+1} / ${items.length}`;
+  }
+}
+
+async function init() {
+  const params = new URLSearchParams(location.search);
+  const db = await (await fetch('/api/vault')).json();
+  if (params.get('set')) {
+    const s = (db.sets || []).find(x => x.id === params.get('set'));
+    if (s) {
+      document.getElementById('hdr').textContent = s.title;
+      items = s.segments || [];
+    }
+  } else if (params.get('recipe')) {
+    const r = (db.recipes || []).find(x => x.id === params.get('recipe'));
+    if (r) {
+      document.getElementById('hdr').textContent = r.title;
+      items = [r];
+    }
+  } else if (db.sets && db.sets.length) {
+    document.getElementById('hdr').textContent = db.sets[0].title;
+    items = db.sets[0].segments || [];
+  }
+  render();
+}
+init();
+</script>
+</body>
+</html>

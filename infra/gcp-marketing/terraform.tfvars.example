@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars and set your Google Cloud Project ID:
+#   cp terraform.tfvars.example terraform.tfvars
+project_id          = "YOUR_GCP_PROJECT_ID"
+region              = "us-west1"
+firestore_location  = "us-west1"
+brand_name          = "The Genie"
+create_firestore_db = true

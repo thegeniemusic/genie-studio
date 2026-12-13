@@ -1,0 +1,34 @@
+# macOS & Editor noise
+.DS_Store
+*.swp
+.vscode/
+.idea/
+
+# Private local data, media & generated exports (NEVER push client/gig vault or media to public repo!)
+data/
+media/
+exports/
+
+# Build artifacts & app bundle
+zig-out/
+.zig-cache/
+GMixStudio.app/
+
+# OpenTofu / Terraform state, caches & local variables
+infra/**/.terraform/
+infra/**/*.tfstate
+infra/**/*.tfstate.*
+infra/**/terraform.tfvars
+infra/**/*.auto.tfvars
+
+# Python & secrets
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.env.*
+*.pem
+*.key
+*credentials*.json
+*secret*.json
