@@ -396,6 +396,11 @@ async def meta_webhook_receive(
 # Branded Genie VIP & Show RSVP Page (Universal link for IG/TikTok/Snap/FB)
 # ---------------------------------------------------------------------------
 
+@app.get("/", response_class=HTMLResponse)
+def root_page(saved: int = 0):
+    return rsvp_page(saved=saved)
+
+
 @app.get("/rsvp", response_class=HTMLResponse)
 def rsvp_page(saved: int = 0):
     campaigns = get_active_campaigns()
