@@ -1,19 +1,26 @@
-# The Genie — Reusable Tour & Show Video Studio (HyperFrames + Nano Banana + WAN)
+# The Genie — Reusable Tour & Show Video Studio (100% Real-Footage Template)
 
-Permanent video production plumbing for all future Genie shows, tours, and music releases.
+Permanent video & flyer production plumbing for all future Genie shows, tours, and music releases.
 
-## Stack
-1. **Visual Keyframes:** Nano Banana (`image-generator`) 9:16 cinema plates (16mm CineStill 800T / Stanley Donwood aesthetic)
-2. **Optional AI Motion Clips:** Alibaba Cloud DashScope **WAN / HappyWAN** (`wan_animate.py`, reads `alibaba-dashscope-api-key` strictly from **GCP Secret Manager**)
-3. **Deterministic Cinema Compositor:** **HyperFrames** (`heygen-com/hyperframes`) + **GSAP 3.15** + **FFmpeg** — frame-accurate 1080×1920 MP4 rendering synced to authentic Genie WAV/MP3 masters.
+## Default Signature Template: `real-live-show` (Zero AI / Zero Cartoons)
+Uses your **100% real pro photography (`@tagux`)**, **real live G-Mix performance clips** pulled via `@thegeniemusic` Instagram Graph API, your **Genie sunburst "G" symbol**, and **HyperFrames** deterministic 1080×1920 30fps rendering synced to your own G-Mix audio.
 
-## Render Any Show Short
+### Generate a Brand-New Tour Stop Reel + Matching 4:5 & 9:16 Flyers in 1 Command (~15s)
 ```bash
-export PATH="$HOME/.nvm/versions/node/v26.13.1/bin:$PATH"
-cd /Users/genielove/GMixStudio/video-studio/shows/elixart-dec18
-hyperframes preview    # Live interactive timeline scrub in browser
-hyperframes render --output /Users/genielove/GMixStudio/exports/flyers/Elixart_Dec18_2026/05_TheGenie_Elixart_ViralShort_9x16.mp4
+python3 /Users/genielove/GMixStudio/video-studio/render_tour_reel.py \
+  --slug red-poppy-jan15 \
+  --city "SAN FRANCISCO" --state "CA" \
+  --venue "RED POPPY ARTHOUSE" --venue-handle "@REDPOPPYART" \
+  --address "2698 FOLSOM ST" \
+  --date "FRI JAN 15" --date-short "JAN 15" --day-eyebrow "THIS FRIDAY NIGHT" \
+  --time "8 PM – 11 PM" --keyword "POPPY"
 ```
+Outputs automatically to both `~/GMixStudio/exports/flyers/<slug>/` and iCloud `~/Documents/GMixStudio_Exports/<slug>/` (ready on iPhone/iPad!):
+- `<slug>_REAL_Live_Reel_9x16.mp4` (`1080×1920`, `30fps`, `-14 LUFS` G-Mix audio)
+- `<slug>_Brand_Flyer_4x5_1080x1350.png` (IG/FB Feed & Ads)
+- `<slug>_Brand_Flyer_9x16_1080x1920.png` (IG/FB/TikTok/Snap Stories)
 
-## Reuse for Future Tour Stops
-Duplicate `shows/elixart-dec18/` into `shows/<new-city-date>/`, swap `assets/` + `meta.json` + text in `index.html`, and run `hyperframes render`.
+### Optional Plug-Ins (All Backed by GCP Secret Manager / ADC)
+- **`ig_media_pull.py`** — Pull latest top-performing `@thegeniemusic` live Reels & photos via Instagram Graph API
+- **`veo_animate.py`** — Optional Google Vertex AI Veo 3.1 image-to-video generator
+- **`wan_animate.py`** — Optional Alibaba Cloud DashScope WAN / HappyWAN image-to-video generator
