@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --bg: #07080b;
+        --cream: #efe9d8;
+        --ink: #141414;
+        --crimson: #b82924;
+        --amber: #f59e0b;
+        --mono: "Courier New", ui-monospace, "SF Mono", Menlo, monospace;
+        --display: "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Arial Black", sans-serif;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--cream);
+        font-family: var(--display);
+        -webkit-font-smoothing: antialiased;
+      }
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--bg);
+      }
+
+      /* Full-bleed authentic live video (100% real performance, zero AI) */
+      #hero-video {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        object-fit: cover;
+        transform-origin: center 45%;
+      }
+      .top-scrim {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 620px;
+        background: linear-gradient(180deg, rgba(6, 8, 12, 0.72) 0%, rgba(6, 8, 12, 0.36) 55%, transparent 100%);
+        pointer-events: none;
+        z-index: 10;
+      }
+      .bot-scrim {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 700px;
+        background: linear-gradient(0deg, rgba(6, 8, 12, 0.88) 0%, rgba(6, 8, 12, 0.56) 45%, transparent 100%);
+        pointer-events: none;
+        z-index: 10;
+      }
+
+      /* Subtle authentic film frame */
+      .film-frame {
+        position: absolute;
+        inset: 30px;
+        border: 1.5px solid rgba(239, 233, 216, 0.24);
+        pointer-events: none;
+        z-index: 40;
+      }
+
+      /* Upper Sky Title Zone (never blocks artist face or guitar!) */
+      .sky-zone {
+        position: absolute;
+        top: 155px;
+        left: 68px;
+        right: 68px;
+        z-index: 25;
+      }
+      .top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-top: 2px solid rgba(239, 233, 216, 0.55);
+        border-bottom: 2px solid rgba(239, 233, 216, 0.55);
+        padding: 12px 4px;
+        font-family: var(--mono);
+        font-size: 21px;
+        font-weight: 800;
+        letter-spacing: 3.5px;
+        text-transform: uppercase;
+        color: var(--cream);
+        text-shadow: 0 2px 12px rgba(0, 0, 0, 0.75);
+      }
+      .top-logo {
+        width: 44px;
+        height: 44px;
+        object-fit: contain;
+        filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.7));
+      }
+      .sky-title-wrap {
+        margin-top: 24px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      .genie-title {
+        font-size: 132px;
+        font-weight: 900;
+        line-height: 0.88;
+        letter-spacing: -4px;
+        text-transform: uppercase;
+        color: #ffffff;
+        text-shadow: 0 10px 36px rgba(0, 0, 0, 0.65);
+      }
+      .red-tape {
+        margin-top: 16px;
+        display: inline-block;
+        background: var(--crimson);
+        color: #fbf7ee;
+        font-size: 38px;
+        font-weight: 900;
+        letter-spacing: 3.5px;
+        padding: 12px 30px;
+        text-transform: uppercase;
+        transform: rotate(-1.5deg);
+        box-shadow: 7px 8px 0 rgba(10, 10, 10, 0.8);
+      }
+
+      /* Lower Third Safe-Zone Zine Cards (safely above IG/TikTok bottom captions) */
+      .lower-card {
+        position: absolute;
+        left: 68px;
+        right: 118px;
+        bottom: 400px;
+        z-index: 28;
+        opacity: 0;
+      }
+      .zine-paper {
+        background: rgba(239, 233, 216, 0.95);
+        color: var(--ink);
+        padding: 26px 32px;
+        box-shadow: 10px 12px 0 rgba(12, 12, 12, 0.82);
+        border-left: 10px solid var(--crimson);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+      }
+      .zine-venue {
+        font-size: 62px;
+        font-weight: 900;
+        line-height: 0.92;
+        letter-spacing: -1.5px;
+        text-transform: uppercase;
+      }
+      .zine-addr {
+        margin-top: 8px;
+        font-family: var(--mono);
+        font-size: 22px;
+        font-weight: 800;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+      }
+      .zine-time-box {
+        border: 4px solid var(--crimson);
+        color: var(--crimson);
+        font-size: 31px;
+        font-weight: 900;
+        letter-spacing: 1px;
+        padding: 12px 18px;
+        white-space: nowrap;
+        transform: rotate(1deg);
+      }
+      .dark-card {
+        background: rgba(10, 12, 16, 0.88);
+        border: 2px solid rgba(245, 158, 11, 0.65);
+        padding: 24px 30px;
+        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.72);
+      }
+      .dc-eye {
+        font-family: var(--mono);
+        font-size: 22px;
+        font-weight: 800;
+        letter-spacing: 5px;
+        color: var(--amber);
+        text-transform: uppercase;
+      }
+      .dc-h1 {
+        margin-top: 8px;
+        font-size: 56px;
+        font-weight: 900;
+        letter-spacing: -1px;
+        color: #ffffff;
+        text-transform: uppercase;
+      }
+      .dc-sub {
+        margin-top: 8px;
+        font-family: var(--mono);
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: 3px;
+        color: rgba(239, 233, 216, 0.9);
+        text-transform: uppercase;
+      }
+
+      /* Grand Finale Match-Cut: Authentic Elixart Zine Poster End Card */
+      #poster-scene {
+        position: absolute;
+        inset: 0;
+        z-index: 35;
+        opacity: 0;
+        background: #eae3d0;
+        background-image:
+          radial-gradient(rgba(184, 41, 36, 0.09) 1.2px, transparent 0),
+          radial-gradient(rgba(20, 20, 20, 0.045) 1px, transparent 0);
+        background-size: 28px 28px, 14px 14px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 180px 56px 260px 56px;
+      }
+      .poster-img {
+        width: 840px;
+        height: auto;
+        display: block;
+        box-shadow: 0 24px 56px rgba(20, 16, 10, 0.28);
+        border: 2px solid rgba(20, 20, 20, 0.14);
+      }
+      .poster-cta {
+        width: 840px;
+        margin-top: 24px;
+        background: var(--crimson);
+        color: #fbf7ee;
+        font-size: 31px;
+        font-weight: 900;
+        letter-spacing: 2px;
+        padding: 20px 22px;
+        text-align: center;
+        text-transform: uppercase;
+        transform: rotate(-0.6deg);
+        box-shadow: 7px 8px 0 var(--ink);
+      }
+      .poster-handles {
+        margin-top: 18px;
+        font-family: var(--mono);
+        font-size: 22px;
+        font-weight: 800;
+        letter-spacing: 3px;
+        color: var(--ink);
+        text-transform: uppercase;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .poster-handles img {
+        width: 36px;
+        height: 36px;
+      }
+
+      #flash {
+        position: absolute;
+        inset: 0;
+        background: #efe9d8;
+        opacity: 0;
+        z-index: 50;
+        pointer-events: none;
+      }
+      #blackout {
+        position: absolute;
+        inset: 0;
+        background: #06070a;
+        opacity: 1;
+        z-index: 55;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="20"
+      data-width="1080"
+      data-height="1920"
+    >
+      <!-- Real Live Audio directly from Cyb5NQDPmdw -->
+      <audio id="bgm" src="assets/hero_audio.mp3" data-start="0" data-duration="20"></audio>
+
+      <!-- Real Full-Bleed Silver Sequin Performance Video -->
+      <video
+        id="hero-video"
+        src="assets/hero_live.mp4"
+        data-start="0"
+        data-duration="20"
+        muted
+        playsinline
+      ></video>
+
+      <div class="top-scrim"></div>
+      <div class="bot-scrim"></div>
+
+      <!-- Upper Sky Header & Title -->
+      <div class="sky-zone">
+        <div id="top-bar" class="top-bar">
+          <span>LIVE AT ELIXART</span>
+          <img class="top-logo" src="assets/genie_symbol_amber.png" />
+          <span>NEVADA CITY</span>
+        </div>
+        <div class="sky-title-wrap">
+          <div id="genie-title" class="genie-title">THE GENIE</div>
+          <div id="red-tape" class="red-tape">FRI DEC 18</div>
+        </div>
+      </div>
+
+      <!-- Lower Card 1: Venue & Time Zine Strip (5.0s - 11.0s) -->
+      <div id="card-venue" class="lower-card">
+        <div class="zine-paper">
+          <div>
+            <div class="zine-venue">ELIXART</div>
+            <div class="zine-addr">203 YORK ST · NEVADA CITY</div>
+          </div>
+          <div class="zine-time-box">8 PM – 12 AM</div>
+        </div>
+      </div>
+
+      <!-- Lower Card 2: Hybrid Live Set Info (11.2s - 16.2s) -->
+      <div id="card-set" class="lower-card">
+        <div class="dark-card">
+          <div class="dc-eye">ONE NIGHT ONLY · BOTANICAL LOUNGE</div>
+          <div class="dc-h1">G-MIX LIVE SET</div>
+          <div class="dc-sub">GUITAR · SYNTH · TURNTABLES</div>
+        </div>
+      </div>
+
+      <!-- Grand Finale Match-Cut into Exact Matching Elixart Zine Poster (16.4s - 20.0s) -->
+      <section id="poster-scene">
+        <img id="poster-img" class="poster-img" src="assets/poster_elixart.jpg" />
+        <div id="poster-cta" class="poster-cta">COMMENT "ELIXART" FOR VIP INVITE</div>
+        <div id="poster-handles" class="poster-handles">
+          <img src="assets/genie_symbol_black.png" />
+          <span>@THEGENIEMUSIC × @ELIXARTNCEVENTS</span>
+        </div>
+      </section>
+
+      <div class="film-frame"></div>
+      <div id="flash"></div>
+      <div id="blackout"></div>
+    </div>
+
+    <script>
+      const tl = gsap.timeline({ paused: true });
+
+      // Crisp opening fade-in
+      tl.to("#blackout", { opacity: 0, duration: 0.45, ease: "power2.out" }, 0);
+      // Very subtle cinematic breathing push-in on the live take
+      tl.fromTo("#hero-video", { scale: 1.0 }, { scale: 1.06, duration: 16.5, ease: "none" }, 0);
+
+      // Sky Header + THE GENIE + FRI DEC 18 (0.3s - 5.2s)
+      tl.fromTo("#top-bar", { opacity: 0, y: -14 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 0.25);
+      tl.fromTo("#genie-title", { opacity: 0, y: 26, filter: "blur(8px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.55, ease: "power4.out" }, 0.55);
+      tl.fromTo("#red-tape", { opacity: 0, scale: 1.18, rotation: -4 }, { opacity: 1, scale: 1, rotation: -1.5, duration: 0.4, ease: "back.out(1.6)" }, 1.05);
+
+      // Lower Card 1: ELIXART Zine Strip (5.0s - 10.8s)
+      tl.fromTo("#card-venue", { opacity: 0, y: 34 }, { opacity: 1, y: 0, duration: 0.48, ease: "power3.out" }, 5.0);
+      tl.to("#card-venue", { opacity: 0, y: -18, duration: 0.35, ease: "power2.in" }, 10.7);
+
+      // Lower Card 2: G-MIX LIVE SET (11.2s - 16.1s)
+      tl.fromTo("#card-set", { opacity: 0, y: 34 }, { opacity: 1, y: 0, duration: 0.48, ease: "power3.out" }, 11.2);
+      tl.to("#card-set", { opacity: 0, y: -16, duration: 0.3, ease: "power2.in" }, 16.0);
+
+      // Grand Finale Match-Cut into Exact Matching Elixart Zine Poster (16.4s - 20.0s)
+      tl.to("#flash", { opacity: 0.55, duration: 0.07, ease: "power2.in" }, 16.33);
+      tl.to("#flash", { opacity: 0, duration: 0.25, ease: "power2.out" }, 16.4);
+      tl.set("#poster-scene", { opacity: 1 }, 16.4);
+      tl.fromTo("#poster-img", { scale: 1.08, opacity: 0.4 }, { scale: 1.0, opacity: 1, duration: 0.55, ease: "power3.out" }, 16.4);
+      tl.fromTo("#poster-cta", { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 16.75);
+      tl.fromTo("#poster-handles", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" }, 17.0);
+
+      // Clean tail fade
+      tl.to("#blackout", { opacity: 1, duration: 0.4, ease: "power2.in" }, 19.6);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
