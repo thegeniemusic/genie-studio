@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --bg: #040507;
+        --ivory: #f5f0e5;
+        --amber: #f59e0b;
+        --amber-bright: #fde68a;
+        --crimson: #c62822;
+        --mono: "Courier New", ui-monospace, "SF Mono", Menlo, monospace;
+        --display: "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Arial Black", sans-serif;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--ivory);
+        font-family: var(--display);
+        -webkit-font-smoothing: antialiased;
+      }
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--bg);
+      }
+
+      .scene {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        opacity: 0;
+        overflow: hidden;
+      }
+      .vid-clip {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        object-fit: cover;
+        transform-origin: center center;
+      }
+      .scrim {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          180deg,
+          rgba(4, 5, 7, 0.58) 0%,
+          rgba(4, 5, 7, 0.08) 22%,
+          rgba(4, 5, 7, 0.12) 52%,
+          rgba(4, 5, 7, 0.88) 84%,
+          rgba(4, 5, 7, 0.97) 100%
+        );
+      }
+
+      /* 16mm Film Texture & Frame */
+      .film-grain {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 40;
+        opacity: 0.13;
+        background-image:
+          repeating-linear-gradient(0deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 4px),
+          radial-gradient(rgba(255,245,220,0.22) 0.7px, transparent 0.7px);
+        background-size: 100% 4px, 6px 6px;
+        mix-blend-mode: overlay;
+      }
+      .film-frame {
+        position: absolute;
+        inset: 34px;
+        border: 1.5px solid rgba(245, 240, 229, 0.16);
+        pointer-events: none;
+        z-index: 42;
+      }
+      .corner {
+        position: absolute;
+        width: 24px;
+        height: 24px;
+        border-color: rgba(245, 158, 11, 0.75);
+        border-style: solid;
+        z-index: 43;
+        pointer-events: none;
+      }
+      .c-tl { top: 34px; left: 34px; border-width: 3px 0 0 3px; }
+      .c-tr { top: 34px; right: 34px; border-width: 3px 3px 0 0; }
+      .c-bl { bottom: 34px; left: 34px; border-width: 0 0 3px 3px; }
+      .c-br { bottom: 34px; right: 34px; border-width: 0 3px 3px 0; }
+
+      .hud-top {
+        position: absolute;
+        top: 145px;
+        left: 72px;
+        right: 72px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-family: var(--mono);
+        font-size: 21px;
+        font-weight: 700;
+        letter-spacing: 3px;
+        color: rgba(245, 240, 229, 0.88);
+        z-index: 45;
+        text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
+      }
+      .rec-wrap { display: flex; align-items: center; gap: 12px; }
+      .rec-dot {
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: var(--crimson);
+        box-shadow: 0 0 14px rgba(198, 40, 34, 0.95);
+      }
+      .hud-logo {
+        width: 46px;
+        height: 46px;
+        object-fit: contain;
+        filter: drop-shadow(0 0 12px rgba(245, 158, 11, 0.65));
+      }
+
+      /* Safe-Zone Typography (above TikTok / IG Reels bottom captions) */
+      .type-stage {
+        position: absolute;
+        left: 78px;
+        right: 120px;
+        bottom: 430px;
+        z-index: 30;
+        text-shadow: 0 10px 36px rgba(0, 0, 0, 0.9);
+      }
+      .eyebrow {
+        font-family: var(--mono);
+        font-size: 25px;
+        font-weight: 700;
+        letter-spacing: 6px;
+        text-transform: uppercase;
+        color: var(--amber);
+        margin-bottom: 14px;
+      }
+      .hero-title {
+        font-size: 116px;
+        font-weight: 900;
+        line-height: 0.92;
+        letter-spacing: -3px;
+        text-transform: uppercase;
+        color: var(--ivory);
+      }
+      .sub-line {
+        margin-top: 18px;
+        font-family: var(--mono);
+        font-size: 25px;
+        font-weight: 700;
+        letter-spacing: 4px;
+        text-transform: uppercase;
+        color: rgba(245, 240, 229, 0.94);
+      }
+      .red-stamp {
+        display: inline-block;
+        margin-top: 22px;
+        background: var(--crimson);
+        color: #fbf7ee;
+        font-size: 34px;
+        font-weight: 900;
+        letter-spacing: 3.5px;
+        padding: 12px 26px;
+        text-transform: uppercase;
+        transform: rotate(-1.2deg);
+        box-shadow: 8px 10px 0 rgba(0, 0, 0, 0.72);
+      }
+      .rule-bar {
+        width: 132px;
+        height: 4px;
+        background: var(--amber);
+        margin: 20px 0;
+        box-shadow: 0 0 18px rgba(245, 158, 11, 0.8);
+      }
+
+      /* Act V Final Brand Band Flyer Lockup */
+      #s5 {
+        background: radial-gradient(circle at 50% 35%, rgba(245, 158, 11, 0.16) 0%, #050608 72%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 205px 68px 250px 68px;
+      }
+      .final-flyer {
+        width: 820px;
+        height: auto;
+        display: block;
+        border: 2px solid rgba(245, 158, 11, 0.45);
+        box-shadow: 0 32px 84px rgba(0, 0, 0, 0.9), 0 0 64px rgba(245, 158, 11, 0.18);
+      }
+      .final-sub {
+        margin-top: 26px;
+        font-family: var(--mono);
+        font-size: 23px;
+        font-weight: 700;
+        letter-spacing: 3.5px;
+        color: var(--amber-bright);
+        text-transform: uppercase;
+        text-align: center;
+      }
+
+      #flash {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at 50% 50%, #fff4d6 0%, #f59e0b 45%, #c62822 100%);
+        opacity: 0;
+        z-index: 60;
+        pointer-events: none;
+        mix-blend-mode: screen;
+      }
+      #blackout {
+        position: absolute;
+        inset: 0;
+        background: #030406;
+        opacity: 1;
+        z-index: 65;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="18"
+      data-width="1080"
+      data-height="1920"
+    >
+      <!-- Authentic Live G-Mix Audio: Portishead - Wandering Star [jiNNWAV g-mix] -->
+      <audio
+        id="bgm"
+        src="assets/soundtrack_gmix_portishead.mp3"
+        data-start="0"
+        data-duration="18"
+      ></audio>
+
+      <!-- ACT I: VEO 3.1 AI CINEMA — NEVADA CITY TWILIGHT (0.0s - 3.8s) -->
+      <section id="s1" class="scene">
+        <video
+          id="v1"
+          class="vid-clip"
+          src="assets/veo_nevada_city_30.mp4"
+          data-start="0"
+          data-duration="4.0"
+          muted
+          playsinline
+        ></video>
+        <div class="scrim"></div>
+        <div class="type-stage">
+          <div id="t1-eye" class="eyebrow">TRANSMISSION // 95959</div>
+          <div id="t1-h1" class="hero-title">NEVADA<br />CITY</div>
+          <div id="t1-rule" class="rule-bar"></div>
+          <div id="t1-sub" class="sub-line">THIS FRIDAY · DEC 18</div>
+        </div>
+      </section>
+
+      <!-- ACT II: REAL @THEGENIEMUSIC LIVE G-MIX FOOTAGE #1 (3.8s - 8.2s) -->
+      <section id="s2" class="scene">
+        <video
+          id="v2"
+          class="vid-clip"
+          src="assets/live_portishead.mp4"
+          data-start="3.8"
+          data-duration="4.5"
+          muted
+          playsinline
+        ></video>
+        <div class="scrim"></div>
+        <div class="type-stage">
+          <div id="t2-eye" class="eyebrow">LIVE IN PERSON</div>
+          <div id="t2-h1" class="hero-title">THE GENIE</div>
+          <div id="t2-sub" class="sub-line">GUITAR · SYNTH · TURNTABLES</div>
+          <div id="t2-stamp" class="red-stamp">G-MIX HYBRID LIVE</div>
+        </div>
+      </section>
+
+      <!-- ACT III: REAL @THEGENIEMUSIC LIVE G-MIX FOOTAGE #2 (8.2s - 12.2s) -->
+      <section id="s3" class="scene">
+        <video
+          id="v3"
+          class="vid-clip"
+          src="assets/live_cure.mp4"
+          data-start="8.2"
+          data-duration="4.1"
+          muted
+          playsinline
+        ></video>
+        <div class="scrim"></div>
+        <div class="type-stage">
+          <div id="t3-eye" class="eyebrow">ONE NIGHT ONLY</div>
+          <div id="t3-h1" class="hero-title" style="color: var(--amber-bright);">ELIXART</div>
+          <div id="t3-sub" class="sub-line">203 YORK ST · 8 PM – 12 AM</div>
+        </div>
+      </section>
+
+      <!-- ACT IV: VEO 3.1 AI CINEMA — GOLDEN GENIE ECLIPSE SIGIL (12.2s - 15.6s) -->
+      <section id="s4" class="scene">
+        <video
+          id="v4"
+          class="vid-clip"
+          src="assets/veo_eclipse_30.mp4"
+          data-start="12.2"
+          data-duration="3.6"
+          muted
+          playsinline
+        ></video>
+        <div class="scrim"></div>
+        <div class="type-stage" style="right: 78px; text-align: center;">
+          <div id="t4-eye" class="eyebrow">BOTANICAL LOUNGE SANCTUARY</div>
+          <div id="t4-h1" class="hero-title" style="font-size: 94px;">LIVE AT ELIXART</div>
+          <div id="t4-sub" class="sub-line">FRI DEC 18 · NEVADA CITY</div>
+        </div>
+      </section>
+
+      <!-- ACT V: @TAGUX EDITORIAL BRAND BAND FLYER LOCKUP (15.6s - 18.0s) -->
+      <section id="s5" class="scene">
+        <img id="final-flyer" class="final-flyer" src="assets/brand_band_flyer.jpg" />
+        <div id="final-sub" class="final-sub">@THEGENIEMUSIC × @ELIXARTNCEVENTS</div>
+      </section>
+
+      <!-- Persistent 16mm Film HUD & Borders -->
+      <div class="hud-top">
+        <div class="rec-wrap">
+          <span id="rec-dot" class="rec-dot"></span>
+          <span>16MM // G-MIX LIVE</span>
+        </div>
+        <img class="hud-logo" src="assets/genie_symbol_amber.png" />
+      </div>
+
+      <div class="film-frame"></div>
+      <div class="corner c-tl"></div>
+      <div class="corner c-tr"></div>
+      <div class="corner c-bl"></div>
+      <div class="corner c-br"></div>
+      <div class="film-grain"></div>
+      <div id="flash"></div>
+      <div id="blackout"></div>
+    </div>
+
+    <script>
+      const tl = gsap.timeline({ paused: true });
+
+      for (let t = 0; t < 18; t += 1.0) {
+        tl.to("#rec-dot", { opacity: 0.2, duration: 0.45, ease: "sine.inOut" }, t);
+        tl.to("#rec-dot", { opacity: 1.0, duration: 0.45, ease: "sine.inOut" }, t + 0.45);
+      }
+
+      function shutterFlash(atTime, peak = 0.85) {
+        tl.to("#flash", { opacity: peak, duration: 0.08, ease: "power2.in" }, atTime - 0.08);
+        tl.to("#flash", { opacity: 0, duration: 0.32, ease: "power3.out" }, atTime);
+      }
+
+      tl.to("#blackout", { opacity: 0, duration: 0.55, ease: "power2.out" }, 0);
+
+      // ACT I: 0.0 - 3.8s (Veo 3.1 Nevada City)
+      tl.set("#s1", { opacity: 1 }, 0);
+      tl.fromTo("#t1-eye", { opacity: 0, y: 18, filter: "blur(8px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.5, ease: "power3.out" }, 0.35);
+      tl.fromTo("#t1-h1", { opacity: 0, y: 34, scale: 1.05, filter: "blur(10px)" }, { opacity: 1, y: 0, scale: 1, filter: "blur(0px)", duration: 0.65, ease: "power4.out" }, 0.65);
+      tl.fromTo("#t1-rule", { scaleX: 0, transformOrigin: "left center" }, { scaleX: 1, duration: 0.45, ease: "power3.out" }, 1.1);
+      tl.fromTo("#t1-sub", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: "power2.out" }, 1.3);
+
+      // ACT II: 3.8 - 8.2s (Real Live Portishead G-Mix Stage Video)
+      shutterFlash(3.8, 0.88);
+      tl.set("#s1", { opacity: 0 }, 3.8);
+      tl.set("#s2", { opacity: 1 }, 3.8);
+      tl.fromTo("#t2-eye", { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.38, ease: "power3.out" }, 4.05);
+      tl.fromTo("#t2-h1", { opacity: 0, y: 36, filter: "blur(12px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.6, ease: "power4.out" }, 4.25);
+      tl.fromTo("#t2-sub", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: "power2.out" }, 4.75);
+      tl.fromTo("#t2-stamp", { opacity: 0, scale: 1.2, rotation: -4 }, { opacity: 1, scale: 1, rotation: -1.2, duration: 0.4, ease: "back.out(1.7)" }, 5.2);
+
+      // ACT III: 8.2 - 12.2s (Real Live Cure G-Mix Stage Video)
+      shutterFlash(8.2, 0.85);
+      tl.set("#s2", { opacity: 0 }, 8.2);
+      tl.set("#s3", { opacity: 1 }, 8.2);
+      tl.fromTo("#t3-eye", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 8.45);
+      tl.fromTo("#t3-h1", { opacity: 0, scale: 1.14, filter: "blur(10px)" }, { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.55, ease: "power4.out" }, 8.65);
+      tl.fromTo("#t3-sub", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, ease: "power2.out" }, 9.15);
+
+      // ACT IV: 12.2 - 15.6s (Veo 3.1 Golden Genie Eclipse)
+      shutterFlash(12.2, 0.92);
+      tl.set("#s3", { opacity: 0 }, 12.2);
+      tl.set("#s4", { opacity: 1 }, 12.2);
+      tl.fromTo("#t4-eye", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 12.45);
+      tl.fromTo("#t4-h1", { opacity: 0, y: 26, filter: "blur(10px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.5, ease: "power4.out" }, 12.65);
+      tl.fromTo("#t4-sub", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.45, ease: "power2.out" }, 13.05);
+
+      // ACT V: 15.6 - 18.0s (Brand Band Flyer Lockup)
+      shutterFlash(15.6, 0.95);
+      tl.set("#s4", { opacity: 0 }, 15.6);
+      tl.set("#s5", { opacity: 1 }, 15.6);
+      tl.fromTo("#final-flyer", { opacity: 0, scale: 1.07, y: 18 }, { opacity: 1, scale: 1, y: 0, duration: 0.55, ease: "power3.out" }, 15.62);
+      tl.fromTo("#final-sub", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, ease: "power2.out" }, 16.0);
+
+      tl.to("#blackout", { opacity: 1, duration: 0.45, ease: "power2.in" }, 17.55);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

@@ -14,6 +14,7 @@ zig-out/
 .zig-cache/
 GMixStudio.app/
 video-studio/**/.hyperframes/
+video-studio/**/*.mp4
 
 # OpenTofu / Terraform state, caches & local variables
 infra/**/.terraform/
