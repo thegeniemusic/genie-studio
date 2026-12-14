@@ -27,6 +27,7 @@ GRAPH_VERSION = "v22.0"
 GRAPH_BASE = f"https://graph.facebook.com/{GRAPH_VERSION}"
 
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+ZIP_RE = re.compile(r"\b(\d{5})\b")
 
 app = FastAPI(title="The Genie Marketing Engine", version="1.0.0")
 
@@ -344,14 +345,16 @@ async def meta_webhook_receive(
             if log_ref.get().exists:
                 continue
 
-            # A. Automatic VIP Email Capture inside DMs!
+            # A. Automatic VIP Email (+ optional 5-digit Zip Code) Capture inside DMs!
             email_match = EMAIL_RE.search(text or "")
             if email_match:
                 email = email_match.group(0)
+                zip_match = ZIP_RE.search(text or "")
+                zip_code = zip_match.group(1) if zip_match else ""
                 record_vip_fan(
                     email=email,
                     source=f"{obj_type}_dm",
-                    extra={"sender_id": sender_id, "ad_id": ad_id},
+                    extra={"sender_id": sender_id, "ad_id": ad_id, "zip_code": zip_code},
                 )
                 confirm = (
                     f"You're locked in on {BRAND_NAME}'s VIP list ({email})! "
@@ -457,22 +460,24 @@ def rsvp_page(saved: int = 0):
     <div class="sub">Live Shows · G-Mix Sets · New Music</div>
   </div>
   {banner}
+  {shows_html}
   <div class="card">
     <h3>Get VIP Show Invites &amp; New Releases</h3>
-    <p>Drop your info once — get invited directly before shows, secret sets, and music drops.</p>
+    <p>Drop your info once — get direct invites when {escape(BRAND_NAME)} plays near your zip code + secret G-Mix drops.</p>
     <form method="POST" action="/rsvp">
       <label>Name</label>
       <input name="name" placeholder="Your name" required />
       <label>Email</label>
       <input name="email" type="email" placeholder="you@email.com" required />
+      <label>Zip Code (so I invite you to local shows)</label>
+      <input name="zip_code" inputmode="numeric" maxlength="10" placeholder="e.g. 95959" />
       <label>Instagram / TikTok Handle (optional)</label>
       <input name="handle" placeholder="@yourhandle" />
       <label>City (optional)</label>
-      <input name="city" placeholder="San Francisco, Miami, etc." />
+      <input name="city" placeholder="Nevada City, Grass Valley, SF…" />
       <button class="btn" type="submit">Join {escape(BRAND_NAME)} VIP List</button>
     </form>
   </div>
-  {shows_html}
 </div></body></html>"""
 
 
@@ -480,13 +485,15 @@ def rsvp_page(saved: int = 0):
 def rsvp_submit(
     name: str = Form(...),
     email: str = Form(...),
+    zip_code: str = Form(default=""),
     handle: str = Form(default=""),
     city: str = Form(default=""),
 ):
+    clean_zip = re.sub(r"[^0-9]", "", zip_code or "")[:5]
     record_vip_fan(
         email=email,
         source="rsvp_page",
-        extra={"name": name.strip(), "handle": handle.strip(), "city": city.strip()},
+        extra={"name": name.strip(), "zip_code": clean_zip, "handle": handle.strip(), "city": city.strip()},
     )
     return HTMLResponse(
         content='<meta http-equiv="refresh" content="0; url=/rsvp?saved=1" />',
@@ -537,15 +544,25 @@ async def upsert_campaign(request: Request, x_gmix_key: Optional[str] = Header(d
 
 
 @app.get("/api/fans")
-def list_fans(x_gmix_key: Optional[str] = Header(default=None)):
+def list_fans(
+    zips: str = Query(default="", description="Comma-separated 5-digit zip codes, e.g. 95959,95945"),
+    city: str = Query(default="", description="Optional case-insensitive city filter"),
+    x_gmix_key: Optional[str] = Header(default=None),
+):
     require_gmix_key(x_gmix_key)
+    zip_set = {z.strip()[:5] for z in zips.split(",") if z.strip()}
+    city_q = city.strip().lower()
     fans = []
     for d in get_db().collection("vip_fans").stream():
         obj = d.to_dict() or {}
         obj["id"] = d.id
+        if zip_set and (obj.get("zip_code") or "")[:5] not in zip_set:
+            continue
+        if city_q and city_q not in (obj.get("city") or "").lower():
+            continue
         fans.append(obj)
     fans.sort(key=lambda x: x.get("updated_at", ""), reverse=True)
-    return {"ok": True, "count": len(fans), "fans": fans}
+    return {"ok": True, "count": len(fans), "filters": {"zips": sorted(zip_set), "city": city_q}, "fans": fans}
 
 
 @app.post("/api/upload-flyer")
