@@ -19,6 +19,8 @@ locals {
     "meta-page-id",
     "meta-ig-account-id",
     "meta-webhook-verify-token",
+    "meta-ads-access-token",
+    "meta-ad-account-id",
     "tiktok-client-key",
     "tiktok-client-secret",
     "tiktok-refresh-token",

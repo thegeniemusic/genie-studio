@@ -455,6 +455,64 @@ def setup_snapchat(project_id: str) -> None:
     print("\nSnapchat OAuth complete! Stored securely in GCP Secret Manager.")
 
 
+def gcp_get_secret(project_id: str, secret_id: str) -> str:
+    p = subprocess.run(
+        ["gcloud", "secrets", "versions", "access", "latest", "--secret", secret_id, "--project", project_id],
+        capture_output=True, text=True,
+    )
+    return p.stdout.strip() if p.returncode == 0 else ""
+
+
+def setup_meta_ads_token(project_id: str) -> None:
+    print("\n=== Meta Marketing API (Ads MCP) Secret Setup ===")
+    print("Paste a Marketing API Access Token (from Meta App -> Marketing API -> Tools, or Business System User).")
+    print("Permissions needed: ads_management, ads_read (optional: pages_manage_ads, instagram_basic)\n")
+    raw_token = getpass.getpass("Meta Marketing API Token (hidden): ").strip()
+    if not raw_token:
+        print("ERROR: Empty token.")
+        sys.exit(1)
+
+    acct_default = gcp_get_secret(project_id, "meta-ad-account-id") or "act_41413501"
+    acct = input(f"Ad Account ID [{acct_default}]: ").strip() or acct_default
+    if not acct.startswith("act_"):
+        acct = f"act_{acct}"
+
+    # Try extending to a long-lived 60-day token if this isn't already a never-expiring System User token
+    token_to_store = raw_token
+    app_id = gcp_get_secret(project_id, "meta-app-id")
+    app_secret = gcp_get_secret(project_id, "meta-app-secret")
+    if app_id and app_secret:
+        ext = http_json(
+            f"https://graph.facebook.com/{GRAPH_VERSION}/oauth/access_token?"
+            + urllib.parse.urlencode({
+                "grant_type": "fb_exchange_token",
+                "client_id": app_id,
+                "client_secret": app_secret,
+                "fb_exchange_token": raw_token,
+            })
+        )
+        if ext.get("access_token"):
+            token_to_store = ext["access_token"]
+            print("  [OK] Token extended (long-lived / never-expiring).")
+
+    # Verify ad account access right away
+    check = http_json(
+        f"https://graph.facebook.com/{GRAPH_VERSION}/{acct}?"
+        + urllib.parse.urlencode({
+            "fields": "id,name,account_status,currency",
+            "access_token": token_to_store,
+        })
+    )
+    if check.get("_http_error") or "error" in check:
+        print("WARNING: Could not verify ad account yet:", json.dumps(check, indent=2))
+    else:
+        print(f"  [OK] Verified Ad Account: {check.get('name')} ({check.get('id')}) [{check.get('currency')}]")
+
+    gcp_put_secret(project_id, "meta-ads-access-token", token_to_store)
+    gcp_put_secret(project_id, "meta-ad-account-id", acct)
+    print("\nMeta Ads MCP token stored securely in GCP Secret Manager! Restart/reload MCP in Orca to use it.")
+
+
 def check_status(project_id: str) -> None:
     secrets_list = [
         "gmix-api-key",
@@ -464,6 +522,8 @@ def check_status(project_id: str) -> None:
         "meta-page-id",
         "meta-ig-account-id",
         "meta-webhook-verify-token",
+        "meta-ads-access-token",
+        "meta-ad-account-id",
         "tiktok-client-key",
         "tiktok-client-secret",
         "tiktok-refresh-token",
@@ -490,6 +550,7 @@ def main():
     ap.add_argument("--init-keys", action="store_true", help="Initialize gmix-api-key & webhook verify token")
     ap.add_argument("--meta", action="store_true", help="Connect Facebook + Instagram via browser OAuth")
     ap.add_argument("--meta-token", action="store_true", help="Connect Meta via Graph API Explorer token (auto-upgrades to never-expiring Page token)")
+    ap.add_argument("--meta-ads-token", action="store_true", help="Store Meta Marketing API token (ads_management) for the local Meta Ads MCP server")
     ap.add_argument("--tiktok", action="store_true", help="Connect TikTok OAuth (PKCE)")
     ap.add_argument("--snapchat", action="store_true", help="Connect Snapchat OAuth")
     ap.add_argument("--status", action="store_true", help="Check Secret Manager & Cloud Run status")
@@ -501,11 +562,13 @@ def main():
         setup_meta(args.project)
     if args.meta_token:
         setup_meta_from_token(args.project)
+    if args.meta_ads_token:
+        setup_meta_ads_token(args.project)
     if args.tiktok:
         setup_tiktok(args.project)
     if args.snapchat:
         setup_snapchat(args.project)
-    if args.status or not any([args.init_keys, args.meta, args.meta_token, args.tiktok, args.snapchat]):
+    if args.status or not any([args.init_keys, args.meta, args.meta_token, args.meta_ads_token, args.tiktok, args.snapchat]):
         check_status(args.project)
 
 
