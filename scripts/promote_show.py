@@ -29,11 +29,26 @@ def load_cfg() -> dict:
         return {}
 
 
+def fetch_gmix_api_key(cfg: dict) -> str:
+    """Fetches gmix-api-key directly from GCP Secret Manager (zero local secret storage)."""
+    project_id = (cfg.get("project_id") or "").strip()
+    if not project_id:
+        return ""
+    gcloud_bin = "/opt/homebrew/bin/gcloud" if os.path.exists("/opt/homebrew/bin/gcloud") else "gcloud"
+    p = subprocess.run(
+        [gcloud_bin, "secrets", "versions", "access", "latest", "--secret=gmix-api-key", "--project", project_id],
+        capture_output=True, text=True, timeout=15,
+    )
+    return p.stdout.strip() if p.returncode == 0 else ""
+
+
 def api_call(cfg: dict, method: str, path: str, body: dict | None = None) -> dict:
     base = (cfg.get("service_url") or "").rstrip("/")
-    key = cfg.get("gmix_api_key") or ""
     if not base:
         return {"ok": False, "not_deployed": True, "error": "Cloud Run engine not deployed yet. Run deploy_marketing_engine.sh first."}
+    key = fetch_gmix_api_key(cfg)
+    if not key:
+        return {"ok": False, "error": "Could not read gmix-api-key from GCP Secret Manager. Ensure gcloud auth is active."}
     url = base + path
     headers = {"X-GMix-Key": key, "User-Agent": "GMixStudio/1.0"}
     data = None

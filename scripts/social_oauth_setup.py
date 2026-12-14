@@ -144,33 +144,31 @@ def wait_for_oauth_callback(expected_path: str, expected_state: str) -> dict:
 
 def init_keys(project_id: str, service_url: str = "") -> None:
     print("\n=== Initializing Core Engine Keys in GCP Secret Manager ===")
-    cfg = load_local_config()
+    # Store ONLY non-secret endpoint metadata locally; ALL keys live strictly in GCP Secret Manager
     if service_url:
         save_local_config({"project_id": project_id, "service_url": service_url})
     else:
         save_local_config({"project_id": project_id})
 
+    # Strip any legacy local key if present
+    cfg = load_local_config()
+    if "gmix_api_key" in cfg:
+        cfg.pop("gmix_api_key", None)
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2)
+        os.chmod(CONFIG_PATH, 0o600)
+
     if not gcp_secret_has_version(project_id, "gmix-api-key"):
         api_key = secrets.token_urlsafe(32)
         gcp_put_secret(project_id, "gmix-api-key", api_key)
-        save_local_config({"gmix_api_key": api_key})
-        print(f"  [OK] Saved local GMix API key reference to {CONFIG_PATH} (chmod 600).")
     else:
         print("  [SKIP] gmix-api-key already exists in Secret Manager.")
-        if not cfg.get("gmix_api_key"):
-            p = subprocess.run(
-                ["gcloud", "secrets", "versions", "access", "latest", "--secret=gmix-api-key", "--project", project_id],
-                capture_output=True, text=True,
-            )
-            if p.returncode == 0 and p.stdout.strip():
-                save_local_config({"gmix_api_key": p.stdout.strip()})
-                print(f"  [OK] Synced existing gmix-api-key to {CONFIG_PATH} (chmod 600).")
 
     if not gcp_secret_has_version(project_id, "meta-webhook-verify-token"):
         verify_token = "genie_verify_" + secrets.token_hex(16)
         gcp_put_secret(project_id, "meta-webhook-verify-token", verify_token)
-        print(f"  [INFO] Meta Webhook Verify Token created (retrieve any time via:")
-        print(f"         gcloud secrets versions access latest --secret=meta-webhook-verify-token --project={project_id})")
+        print(f"  [INFO] Meta Webhook Verify Token created (copy to clipboard anytime via:")
+        print(f"         gcloud secrets versions access latest --secret=meta-webhook-verify-token --project={project_id} | pbcopy)")
     else:
         print("  [SKIP] meta-webhook-verify-token already exists in Secret Manager.")
 
