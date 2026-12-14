@@ -13,6 +13,7 @@ exports/
 zig-out/
 .zig-cache/
 GMixStudio.app/
+video-studio/**/.hyperframes/
 
 # OpenTofu / Terraform state, caches & local variables
 infra/**/.terraform/
