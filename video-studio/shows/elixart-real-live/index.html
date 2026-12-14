@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --bg: #040507;
+        --ivory: #f6f2ea;
+        --amber: #f59e0b;
+        --amber-bright: #fde68a;
+        --crimson: #c62822;
+        --mono: "Courier New", ui-monospace, "SF Mono", Menlo, monospace;
+        --display: "Helvetica Neue", -apple-system, BlinkMacSystemFont, "Arial Black", sans-serif;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--ivory);
+        font-family: var(--display);
+        -webkit-font-smoothing: antialiased;
+      }
+      #root {
+        position: relative;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background: var(--bg);
+      }
+
+      .scene {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        opacity: 0;
+        overflow: hidden;
+      }
+      .media-full {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        object-fit: cover;
+        transform-origin: center center;
+      }
+      .portrait-photo {
+        position: absolute;
+        inset: -40px;
+        width: 1160px;
+        height: 2000px;
+        object-fit: cover;
+        object-position: 50% 22%;
+        filter: contrast(1.16) brightness(0.94);
+        transform-origin: center 30%;
+      }
+      .scrim {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          180deg,
+          rgba(4, 5, 7, 0.56) 0%,
+          rgba(4, 5, 7, 0.06) 22%,
+          rgba(4, 5, 7, 0.08) 54%,
+          rgba(4, 5, 7, 0.86) 84%,
+          rgba(4, 5, 7, 0.96) 100%
+        );
+      }
+
+      /* Subtle authentic 35mm cinema grain + clean hairline frame */
+      .film-grain {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        z-index: 40;
+        opacity: 0.11;
+        background-image: radial-gradient(rgba(255,245,220,0.24) 0.7px, transparent 0.7px);
+        background-size: 5px 5px;
+        mix-blend-mode: overlay;
+      }
+      .film-frame {
+        position: absolute;
+        inset: 34px;
+        border: 1.5px solid rgba(246, 242, 234, 0.16);
+        pointer-events: none;
+        z-index: 42;
+      }
+
+      .hud-top {
+        position: absolute;
+        top: 145px;
+        left: 72px;
+        right: 72px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-family: var(--mono);
+        font-size: 21px;
+        font-weight: 700;
+        letter-spacing: 3.5px;
+        color: rgba(246, 242, 234, 0.88);
+        z-index: 45;
+        text-shadow: 0 2px 14px rgba(0, 0, 0, 0.9);
+      }
+      .hud-logo {
+        width: 48px;
+        height: 48px;
+        object-fit: contain;
+        filter: drop-shadow(0 0 12px rgba(245, 158, 11, 0.65));
+      }
+
+      /* Safe-Zone Editorial Typography (clean above IG Reels / TikTok bottom UI) */
+      .type-stage {
+        position: absolute;
+        left: 78px;
+        right: 118px;
+        bottom: 430px;
+        z-index: 30;
+        text-shadow: 0 10px 38px rgba(0, 0, 0, 0.92);
+      }
+      .eyebrow {
+        font-family: var(--mono);
+        font-size: 25px;
+        font-weight: 700;
+        letter-spacing: 6px;
+        text-transform: uppercase;
+        color: var(--amber);
+        margin-bottom: 14px;
+      }
+      .hero-title {
+        font-size: 120px;
+        font-weight: 900;
+        line-height: 0.9;
+        letter-spacing: -3.5px;
+        text-transform: uppercase;
+        color: var(--ivory);
+      }
+      .sub-line {
+        margin-top: 18px;
+        font-family: var(--mono);
+        font-size: 25px;
+        font-weight: 700;
+        letter-spacing: 4px;
+        text-transform: uppercase;
+        color: rgba(246, 242, 234, 0.94);
+      }
+      .rule-bar {
+        width: 132px;
+        height: 4px;
+        background: var(--amber);
+        margin: 20px 0;
+        box-shadow: 0 0 16px rgba(245, 158, 11, 0.75);
+      }
+      .badge-bar {
+        display: inline-block;
+        margin-top: 22px;
+        background: var(--amber);
+        color: #07080b;
+        font-size: 32px;
+        font-weight: 900;
+        letter-spacing: 3px;
+        padding: 12px 26px;
+        text-transform: uppercase;
+      }
+
+      /* Act V Final Real-Photo Brand Band Flyer Lockup */
+      #s5 {
+        background: radial-gradient(circle at 50% 35%, rgba(245, 158, 11, 0.14) 0%, #050608 72%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 200px 68px 250px 68px;
+      }
+      .final-flyer {
+        width: 830px;
+        height: auto;
+        display: block;
+        border: 2px solid rgba(245, 158, 11, 0.45);
+        box-shadow: 0 32px 84px rgba(0, 0, 0, 0.92), 0 0 60px rgba(245, 158, 11, 0.16);
+      }
+      .final-sub {
+        margin-top: 24px;
+        font-family: var(--mono);
+        font-size: 23px;
+        font-weight: 700;
+        letter-spacing: 3.5px;
+        color: var(--amber-bright);
+        text-transform: uppercase;
+        text-align: center;
+      }
+
+      /* Subtle clean monochrome camera cut flash (no cartoon glow) */
+      #flash {
+        position: absolute;
+        inset: 0;
+        background: #ffffff;
+        opacity: 0;
+        z-index: 60;
+        pointer-events: none;
+      }
+      #blackout {
+        position: absolute;
+        inset: 0;
+        background: #030406;
+        opacity: 1;
+        z-index: 65;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="18"
+      data-width="1080"
+      data-height="1920"
+    >
+      <!-- Authentic Live G-Mix Audio: Portishead - Wandering Star [jiNNWAV g-mix] -->
+      <audio
+        id="bgm"
+        src="assets/soundtrack_gmix.mp3"
+        data-start="0"
+        data-duration="18"
+      ></audio>
+
+      <!-- ACT I: 100% REAL @TAGUX MONOCHROME PORTRAIT (0.0s - 3.6s) -->
+      <section id="s1" class="scene">
+        <img id="p1" class="portrait-photo" src="assets/tagux_portrait.jpg" />
+        <div class="scrim"></div>
+        <div class="type-stage">
+          <div id="t1-eye" class="eyebrow">NEVADA CITY · FRI DEC 18</div>
+          <div id="t1-h1" class="hero-title">THE GENIE</div>
+          <div id="t1-rule" class="rule-bar"></div>
+          <div id="t1-sub" class="sub-line">LIVE AT ELIXART · 203 YORK ST</div>
+        </div>
+      </section>
+
+      <!-- ACT II: 100% REAL LIVE FOOTAGE #1 — ACOUSTIC GUITAR IN FOIL SANCTUARY (3.6s - 7.6s) -->
+      <section id="s2" class="scene">
+        <video
+          id="v2"
+          class="media-full"
+          src="assets/live_bvsc.mp4"
+          data-start="3.6"
+          data-duration="4.1"
+          muted
+          playsinline
+        ></video>
+        <div class="scrim"></div>
+        <div class="type-stage">
+          <div id="t2-eye" class="eyebrow">GUITAR · SYNTH · TURNTABLES</div>
+          <div id="t2-h1" class="hero-title" style="font-size: 104px;">G-MIX LIVE</div>
+          <div id="t2-sub" class="sub-line">RAW HYBRID PERFORMANCE</div>
+        </div>
+      </section>
+
+      <!-- ACT III: 100% REAL LIVE FOOTAGE #2 — ELECTRIC GUITAR & RIG (7.6s - 11.4s) -->
+      <section id="s3" class="scene">
+        <video
+          id="v3"
+          class="media-full"
+          src="assets/live_cure.mp4"
+          data-start="7.6"
+          data-duration="3.9"
+          muted
+          playsinline
+        ></video>
+        <div class="scrim"></div>
+        <div class="type-stage">
+          <div id="t3-eye" class="eyebrow">ONE NIGHT ONLY</div>
+          <div id="t3-h1" class="hero-title" style="color: var(--amber-bright);">ELIXART</div>
+          <div id="t3-sub" class="sub-line">203 YORK ST · NEVADA CITY</div>
+        </div>
+      </section>
+
+      <!-- ACT IV: 100% REAL LIVE FOOTAGE #3 — NEON LIVE VENUE RIG & PEDALS (11.4s - 15.0s) -->
+      <section id="s4" class="scene">
+        <video
+          id="v4"
+          class="media-full"
+          src="assets/live_sade.mp4"
+          data-start="11.4"
+          data-duration="3.7"
+          muted
+          playsinline
+        ></video>
+        <div class="scrim"></div>
+        <div class="type-stage">
+          <div id="t4-eye" class="eyebrow">THIS FRIDAY NIGHT</div>
+          <div id="t4-h1" class="hero-title" style="font-size: 110px;">DEC 18</div>
+          <div id="t4-badge" class="badge-bar">8 PM – 12 AM</div>
+        </div>
+      </section>
+
+      <!-- ACT V: 100% REAL-PHOTO @TAGUX BRAND BAND FLYER LOCKUP (15.0s - 18.0s) -->
+      <section id="s5" class="scene">
+        <img id="final-flyer" class="final-flyer" src="assets/brand_band_flyer.jpg" />
+        <div id="final-sub" class="final-sub">COMMENT "ELIXART" · @THEGENIEMUSIC × @ELIXARTNCEVENTS</div>
+      </section>
+
+      <!-- Clean Minimal Top Branding -->
+      <div class="hud-top">
+        <span>THE GENIE // LIVE</span>
+        <img class="hud-logo" src="assets/genie_symbol_amber.png" />
+      </div>
+
+      <div class="film-frame"></div>
+      <div class="film-grain"></div>
+      <div id="flash"></div>
+      <div id="blackout"></div>
+    </div>
+
+    <script>
+      const tl = gsap.timeline({ paused: true });
+
+      function cleanCutFlash(atTime) {
+        tl.to("#flash", { opacity: 0.28, duration: 0.05, ease: "power2.in" }, atTime - 0.05);
+        tl.to("#flash", { opacity: 0, duration: 0.18, ease: "power2.out" }, atTime);
+      }
+
+      tl.to("#blackout", { opacity: 0, duration: 0.45, ease: "power2.out" }, 0);
+
+      // ACT I: 0.0 - 3.6s (Real @tagux Portrait)
+      tl.set("#s1", { opacity: 1 }, 0);
+      tl.fromTo("#p1", { scale: 1.0, y: 10 }, { scale: 1.09, y: -14, duration: 3.7, ease: "sine.inOut" }, 0);
+      tl.fromTo("#t1-eye", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" }, 0.3);
+      tl.fromTo("#t1-h1", { opacity: 0, y: 32, filter: "blur(8px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.6, ease: "power4.out" }, 0.55);
+      tl.fromTo("#t1-rule", { scaleX: 0, transformOrigin: "left center" }, { scaleX: 1, duration: 0.4, ease: "power3.out" }, 0.95);
+      tl.fromTo("#t1-sub", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: "power2.out" }, 1.15);
+
+      // ACT II: 3.6 - 7.6s (Real Live BVSC Foil Sanctuary)
+      cleanCutFlash(3.6);
+      tl.set("#s1", { opacity: 0 }, 3.6);
+      tl.set("#s2", { opacity: 1 }, 3.6);
+      tl.fromTo("#t2-eye", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.38, ease: "power3.out" }, 3.8);
+      tl.fromTo("#t2-h1", { opacity: 0, y: 30, filter: "blur(8px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.55, ease: "power4.out" }, 4.0);
+      tl.fromTo("#t2-sub", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.42, ease: "power2.out" }, 4.45);
+
+      // ACT III: 7.6 - 11.4s (Real Live Cure Electric Guitar)
+      cleanCutFlash(7.6);
+      tl.set("#s2", { opacity: 0 }, 7.6);
+      tl.set("#s3", { opacity: 1 }, 7.6);
+      tl.fromTo("#t3-eye", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 7.8);
+      tl.fromTo("#t3-h1", { opacity: 0, scale: 1.1, filter: "blur(8px)" }, { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.5, ease: "power4.out" }, 8.0);
+      tl.fromTo("#t3-sub", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: "power2.out" }, 8.45);
+
+      // ACT IV: 11.4 - 15.0s (Real Live Sade Neon Venue)
+      cleanCutFlash(11.4);
+      tl.set("#s3", { opacity: 0 }, 11.4);
+      tl.set("#s4", { opacity: 1 }, 11.4);
+      tl.fromTo("#t4-eye", { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.35, ease: "power3.out" }, 11.6);
+      tl.fromTo("#t4-h1", { opacity: 0, y: 26, filter: "blur(8px)" }, { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.5, ease: "power4.out" }, 11.8);
+      tl.fromTo("#t4-badge", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, 12.2);
+
+      // ACT V: 15.0 - 18.0s (Real-Photo Brand Band Flyer End Card)
+      cleanCutFlash(15.0);
+      tl.set("#s4", { opacity: 0 }, 15.0);
+      tl.set("#s5", { opacity: 1 }, 15.0);
+      tl.fromTo("#final-flyer", { opacity: 0, scale: 1.05, y: 16 }, { opacity: 1, scale: 1, y: 0, duration: 0.5, ease: "power3.out" }, 15.02);
+      tl.fromTo("#final-sub", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: "power2.out" }, 15.4);
+
+      tl.to("#blackout", { opacity: 1, duration: 0.4, ease: "power2.in" }, 17.6);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
