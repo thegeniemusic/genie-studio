@@ -10,6 +10,7 @@ Drives Meta Marketing API (act_41413501) directly from Orca/Antigravity with:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 import time
@@ -19,6 +20,9 @@ from typing import Any
 
 import httpx
 from mcp.server.mcpserver import MCPServer
+
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 PROJECT_ID = os.environ.get("GCP_PROJECT_ID", "my-ai-project-516923")
 GRAPH_VERSION = os.environ.get("META_GRAPH_VERSION", "v22.0")
@@ -126,18 +130,16 @@ def _graph(
 ) -> dict[str, Any]:
     token = _ads_token()
     url = f"{GRAPH_BASE}/{path.lstrip('/')}"
+    headers = {"Authorization": f"Bearer {token}"}
     q = dict(params or {})
-    q["access_token"] = token
-    with httpx.Client(timeout=timeout) as client:
+    with httpx.Client(timeout=timeout, headers=headers) as client:
         if method.upper() == "GET":
             r = client.get(url, params=q)
         elif method.upper() == "POST":
             if files:
                 r = client.post(url, params=q, data=data or {}, files=files)
             else:
-                payload = dict(data or {})
-                payload["access_token"] = token
-                r = client.post(url, data=payload)
+                r = client.post(url, data=dict(data or {}))
         else:
             raise ValueError(f"Unsupported HTTP method: {method}")
     try:
