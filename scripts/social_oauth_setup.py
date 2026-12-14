@@ -187,7 +187,6 @@ def setup_meta(project_id: str) -> None:
 
     state = secrets.token_urlsafe(16)
     scopes = ",".join([
-        "email",
         "pages_show_list",
         "pages_read_engagement",
         "pages_manage_posts",
@@ -280,6 +279,73 @@ def setup_meta(project_id: str) -> None:
     if ig_id:
         gcp_put_secret(project_id, "meta-ig-account-id", ig_id)
     print("\nMeta OAuth complete! Your Page + Instagram token is live in GCP Secret Manager.")
+
+
+def setup_meta_from_token(project_id: str) -> None:
+    """Fast fallback: exchange a temporary User Access Token from Meta Graph API Explorer
+    into a never-expiring Page Access Token + linked IG Business Account ID in Secret Manager."""
+    print("\n=== Meta Setup via Graph API Explorer Token ===")
+    app_id = input("Meta App ID [1147558734726412]: ").strip() or "1147558734726412"
+    app_secret = getpass.getpass("Meta App Secret (hidden): ").strip()
+    short_token = getpass.getpass("Temporary User Access Token from Graph API Explorer (hidden): ").strip()
+    if not (app_id and app_secret and short_token):
+        print("App ID, App Secret, and Token are required.")
+        sys.exit(1)
+
+    print("1/2 Upgrading to 60-day long-lived user token...")
+    t2 = http_json(
+        f"https://graph.facebook.com/{GRAPH_VERSION}/oauth/access_token?"
+        + urllib.parse.urlencode({
+            "grant_type": "fb_exchange_token",
+            "client_id": app_id,
+            "client_secret": app_secret,
+            "fb_exchange_token": short_token,
+        })
+    )
+    long_user_token = t2.get("access_token") or short_token
+
+    print("2/2 Fetching never-expiring Page Access Token & linked Instagram Professional Account...")
+    pages_res = http_json(
+        f"https://graph.facebook.com/{GRAPH_VERSION}/me/accounts?"
+        + urllib.parse.urlencode({
+            "fields": "id,name,access_token,instagram_business_account{id,username,followers_count}",
+            "access_token": long_user_token,
+        })
+    )
+    pages = pages_res.get("data") or []
+    if not pages:
+        print("No Facebook Pages found on this token:", json.dumps(pages_res, indent=2))
+        sys.exit(1)
+
+    if len(pages) == 1:
+        chosen = pages[0]
+    else:
+        print("\nSelect the Facebook Page to connect:")
+        for idx, p in enumerate(pages, 1):
+            ig = p.get("instagram_business_account") or {}
+            ig_label = f" -> IG @{ig.get('username')}" if ig else " (no IG linked)"
+            print(f"  [{idx}] {p.get('name')} (ID: {p.get('id')}){ig_label}")
+        pick = int(input("Number: ").strip()) - 1
+        chosen = pages[pick]
+
+    page_id = chosen["id"]
+    page_token = chosen["access_token"]
+    ig = chosen.get("instagram_business_account") or {}
+    ig_id = ig.get("id", "")
+
+    print(f"\nConnected Page: {chosen.get('name')} (ID: {page_id})")
+    if ig_id:
+        print(f"Connected IG:   @{ig.get('username')} (ID: {ig_id})")
+    else:
+        print("WARNING: No Instagram Professional Account linked to this Page yet.")
+
+    gcp_put_secret(project_id, "meta-app-id", app_id)
+    gcp_put_secret(project_id, "meta-app-secret", app_secret)
+    gcp_put_secret(project_id, "meta-page-access-token", page_token)
+    gcp_put_secret(project_id, "meta-page-id", page_id)
+    if ig_id:
+        gcp_put_secret(project_id, "meta-ig-account-id", ig_id)
+    print("\nMeta OAuth complete! Your never-expiring Page + Instagram token is live in GCP Secret Manager.")
 
 
 def setup_tiktok(project_id: str) -> None:
@@ -422,7 +488,8 @@ def main():
     ap.add_argument("--project", required=True, help="Google Cloud Project ID")
     ap.add_argument("--service-url", default="", help="Cloud Run base URL (saved locally)")
     ap.add_argument("--init-keys", action="store_true", help="Initialize gmix-api-key & webhook verify token")
-    ap.add_argument("--meta", action="store_true", help="Connect Facebook + Instagram OAuth")
+    ap.add_argument("--meta", action="store_true", help="Connect Facebook + Instagram via browser OAuth")
+    ap.add_argument("--meta-token", action="store_true", help="Connect Meta via Graph API Explorer token (auto-upgrades to never-expiring Page token)")
     ap.add_argument("--tiktok", action="store_true", help="Connect TikTok OAuth (PKCE)")
     ap.add_argument("--snapchat", action="store_true", help="Connect Snapchat OAuth")
     ap.add_argument("--status", action="store_true", help="Check Secret Manager & Cloud Run status")
@@ -432,11 +499,13 @@ def main():
         init_keys(args.project, args.service_url)
     if args.meta:
         setup_meta(args.project)
+    if args.meta_token:
+        setup_meta_from_token(args.project)
     if args.tiktok:
         setup_tiktok(args.project)
     if args.snapchat:
         setup_snapchat(args.project)
-    if args.status or not any([args.init_keys, args.meta, args.tiktok, args.snapchat]):
+    if args.status or not any([args.init_keys, args.meta, args.meta_token, args.tiktok, args.snapchat]):
         check_status(args.project)
 
 
