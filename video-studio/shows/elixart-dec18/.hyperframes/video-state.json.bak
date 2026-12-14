@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "historyId": "fdfdd359-b898-49b5-aa92-9ce681d0f407",
+  "currentRevision": null,
+  "pendingChanges": false,
+  "files": {
+    "assets/genie_symbol_amber.png": {
+      "hash": "ec619df579c9ecd47c68eef667541af7034b906892f88eb81e0debd5ff87f8cb",
+      "content": "/Users/genielove/.cache/hyperframes/history/fdfdd359-b898-49b5-aa92-9ce681d0f407/blobs/ec/ec619df579c9ecd47c68eef667541af7034b906892f88eb81e0debd5ff87f8cb"
+    },
+    "assets/scene1_nevada_city.jpg": {
+      "hash": "aef496bd0257bf33c57df1304c7635b23854a79a586f4097576839406d785249",
+      "content": "/Users/genielove/.cache/hyperframes/history/fdfdd359-b898-49b5-aa92-9ce681d0f407/blobs/ae/aef496bd0257bf33c57df1304c7635b23854a79a586f4097576839406d785249"
+    },
+    "assets/scene2_genie_portrait.jpg": {
+      "hash": "4e39304e58a821f5bce42ae116af904f3877210f9438b3d99107e4686a01f19e",
+      "content": "/Users/genielove/.cache/hyperframes/history/fdfdd359-b898-49b5-aa92-9ce681d0f407/blobs/4e/4e39304e58a821f5bce42ae116af904f3877210f9438b3d99107e4686a01f19e"
+    },
+    "assets/scene3_genie_eclipse.jpg": {
+      "hash": "fed7528330431dc088a352e38709c8cd8fc3a9bede888bdd0a8ab1eb193569fd",
+      "content": "/Users/genielove/.cache/hyperframes/history/fdfdd359-b898-49b5-aa92-9ce681d0f407/blobs/fe/fed7528330431dc088a352e38709c8cd8fc3a9bede888bdd0a8ab1eb193569fd"
+    },
+    "assets/scene4_analog_ritual.jpg": {
+      "hash": "3524fd570be0c41fc55faf396885387e1ebe52916132c146eed93a8364bc0f56",
+      "content": "/Users/genielove/.cache/hyperframes/history/fdfdd359-b898-49b5-aa92-9ce681d0f407/blobs/35/3524fd570be0c41fc55faf396885387e1ebe52916132c146eed93a8364bc0f56"
+    },
+    "assets/soundtrack_genie_theme.mp3": {
+      "hash": "f261ff7d934d9273d7240bc533aafb170f078c6c741c08edbc8480ebb8c218ef",
+      "content": "/Users/genielove/.cache/hyperframes/history/fdfdd359-b898-49b5-aa92-9ce681d0f407/blobs/f2/f261ff7d934d9273d7240bc533aafb170f078c6c741c08edbc8480ebb8c218ef"
+    },
+    "hyperframes.json": {
+      "hash": "74159d144e9db63ff50ea79d688f8da6f1382d9f396bf22363515c1f13a456e1",
+      "content": "/Users/genielove/.cache/hyperframes/history/fdfdd359-b898-49b5-aa92-9ce681d0f407/blobs/74/74159d144e9db63ff50ea79d688f8da6f1382d9f396bf22363515c1f13a456e1"
+    },
+    "index.html": {
+      "hash": "367fb25d0b936eed24562f40e6c0613b146f6ae844593e63bb9690b387b93327",
+      "content": "/Users/genielove/.cache/hyperframes/history/fdfdd359-b898-49b5-aa92-9ce681d0f407/blobs/36/367fb25d0b936eed24562f40e6c0613b146f6ae844593e63bb9690b387b93327"
+    },
+    "meta.json": {
+      "hash": "efccfd63d1207868c68510080caf14d9bc463c459716bd9499ed8d4f33b00b5d",
+      "content": "/Users/genielove/.cache/hyperframes/history/fdfdd359-b898-49b5-aa92-9ce681d0f407/blobs/ef/efccfd63d1207868c68510080caf14d9bc463c459716bd9499ed8d4f33b00b5d"
+    },
+    "assets/poster_elixart.png": {
+      "hash": "03c01bb16dd84082ac6bc75f1bfa95c71c12a5ba662118a3ab568741f4bd2855",
+      "content": "/Users/genielove/.cache/hyperframes/history/fdfdd359-b898-49b5-aa92-9ce681d0f407/blobs/03/03c01bb16dd84082ac6bc75f1bfa95c71c12a5ba662118a3ab568741f4bd2855"
+    }
+  },
+  "revisions": {},
+  "checks": {
+    "latest": {
+      "revision": null,
+      "id": "81a81571-67b3-4118-afd2-566dcab5003c"
+    },
+    "revisions": {},
+    "unversioned": [
+      {
+        "id": "81a81571-67b3-4118-afd2-566dcab5003c",
+        "scope": "project",
+        "report": "/Users/genielove/GMixStudio/video-studio/shows/elixart-dec18/.hyperframes/artifacts/checks/81a81571-67b3-4118-afd2-566dcab5003c.json",
+        "metadata": {
+          "ok": false,
+          "browserSkipped": false,
+          "options": {
+            "samples": 9,
+            "atTransitions": false,
+            "maxIssues": 80,
+            "collapseStatic": true,
+            "tolerance": 2,
+            "timeout": 45000,
+            "cache": true,
+            "contrast": true,
+            "craft": true,
+            "strict": false,
+            "snapshots": false,
+            "safeZones": [
+              "tiktok",
+              "reels",
+              "shorts"
+            ],
+            "browserGpuMode": "auto",
+            "includeUnmounted": false
+          }
+        },
+        "createdAt": 1797235373216,
+        "contentHash": "b3840de50e1b4bc71f0a1abcea8f92b410fe1b81f3a55eafb7ce494ddfd2f36f",
+        "revision": null,
+        "inputFingerprint": "597a876422c2383d2b25f9305e3059ad71c28abcb74726042fd2904801f0f60e",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      }
+    ]
+  },
+  "snapshots": {
+    "latest": null,
+    "revisions": {},
+    "unversioned": []
+  },
+  "renders": {
+    "latest": {
+      "id": "5a0aab26-f32b-4996-b855-0a2001db7e81",
+      "completedAt": 1797235402599,
+      "output": "/Users/genielove/GMixStudio/exports/flyers/Elixart_Dec18_2026/05_TheGenie_Elixart_ViralShort_9x16.mp4",
+      "status": "completed",
+      "revision": null
+    },
+    "retainedRevisions": []
+  }
+}

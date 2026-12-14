@@ -1,0 +1,21 @@
+{
+  "name": "the-genie-elixart-dec18-2026",
+  "title": "The Genie — Live at Elixart (Nevada City, Fri Dec 18)",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "duration": 18,
+  "show": {
+    "artist": "THE GENIE",
+    "handle": "@thegeniemusic",
+    "venue": "ELIXART",
+    "address": "203 YORK ST",
+    "city": "NEVADA CITY, CA",
+    "coords": "39.2616° N, 121.0161° W",
+    "date": "FRI DEC 18",
+    "time": "8 PM – 12 AM",
+    "keyword": "ELIXART",
+    "rsvp_url": "https://genie-marketing-engine-fqmwj3x4ba-uw.a.run.app",
+    "soundtrack": "The Genie — GENIE THEME (Crystal Mirror Pt. 1 Master)"
+  }
+}

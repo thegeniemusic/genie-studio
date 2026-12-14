@@ -26,6 +26,7 @@ locals {
     "snapchat-client-secret",
     "snapchat-refresh-token",
     "snapchat-profile-id",
+    "alibaba-dashscope-api-key",
     "gmix-api-key",
   ])
 }
