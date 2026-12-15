@@ -513,6 +513,48 @@ def setup_meta_ads_token(project_id: str) -> None:
     print("\nMeta Ads MCP token stored securely in GCP Secret Manager! Restart/reload MCP in Orca to use it.")
 
 
+def setup_tiktok_ads_token(project_id: str) -> None:
+    print("\n=== TikTok Marketing API (TikTok Ads MCP) Secret Setup ===")
+    print("From https://business-api.tiktok.com/portal/ (App Details -> Advertiser Auth / Access Token):")
+    app_id = input("TikTok Marketing App ID (optional, press Enter to skip): ").strip()
+    app_secret = getpass.getpass("TikTok Marketing App Secret (optional, hidden): ").strip() if app_id else ""
+    token = getpass.getpass("TikTok Marketing API Access-Token (hidden): ").strip()
+    if not token:
+        print("ERROR: Empty token.")
+        sys.exit(1)
+    adv_default = gcp_get_secret(project_id, "tiktok-advertiser-id")
+    prompt = f"TikTok Advertiser ID [{adv_default}]: " if adv_default else "TikTok Advertiser ID (numeric aadvid from ads.tiktok.com URL): "
+    adv_id = input(prompt).strip() or adv_default
+    if not adv_id:
+        print("ERROR: Advertiser ID is required.")
+        sys.exit(1)
+
+    # Verify advertiser access right away
+    check = http_json(
+        "https://business-api.tiktok.com/open_api/v1.3/advertiser/info/?"
+        + urllib.parse.urlencode({
+            "advertiser_ids": json.dumps([adv_id]),
+            "fields": json.dumps(["advertiser_id", "name", "status", "currency"]),
+        }),
+        headers={"Access-Token": token},
+    )
+    if check.get("_http_error") or check.get("code", 0) != 0:
+        print("WARNING: Could not verify TikTok Advertiser yet:", json.dumps(check, indent=2))
+    else:
+        accts = (check.get("data") or {}).get("list") or []
+        if accts:
+            a = accts[0]
+            print(f"  [OK] Verified TikTok Advertiser: {a.get('name')} ({a.get('advertiser_id')}) [{a.get('currency')}]")
+
+    if app_id:
+        gcp_put_secret(project_id, "tiktok-ads-app-id", app_id)
+    if app_secret:
+        gcp_put_secret(project_id, "tiktok-ads-secret", app_secret)
+    gcp_put_secret(project_id, "tiktok-ads-access-token", token)
+    gcp_put_secret(project_id, "tiktok-advertiser-id", adv_id)
+    print("\nTikTok Ads MCP token stored securely in GCP Secret Manager!")
+
+
 def check_status(project_id: str) -> None:
     secrets_list = [
         "gmix-api-key",
@@ -527,6 +569,10 @@ def check_status(project_id: str) -> None:
         "tiktok-client-key",
         "tiktok-client-secret",
         "tiktok-refresh-token",
+        "tiktok-ads-app-id",
+        "tiktok-ads-secret",
+        "tiktok-ads-access-token",
+        "tiktok-advertiser-id",
         "snapchat-client-id",
         "snapchat-client-secret",
         "snapchat-refresh-token",
@@ -552,6 +598,7 @@ def main():
     ap.add_argument("--meta-token", action="store_true", help="Connect Meta via Graph API Explorer token (auto-upgrades to never-expiring Page token)")
     ap.add_argument("--meta-ads-token", action="store_true", help="Store Meta Marketing API token (ads_management) for the local Meta Ads MCP server")
     ap.add_argument("--tiktok", action="store_true", help="Connect TikTok OAuth (PKCE)")
+    ap.add_argument("--tiktok-ads-token", action="store_true", help="Store TikTok Marketing API Access-Token & Advertiser ID for the local TikTok Ads MCP server")
     ap.add_argument("--snapchat", action="store_true", help="Connect Snapchat OAuth")
     ap.add_argument("--status", action="store_true", help="Check Secret Manager & Cloud Run status")
     args = ap.parse_args()
@@ -566,9 +613,11 @@ def main():
         setup_meta_ads_token(args.project)
     if args.tiktok:
         setup_tiktok(args.project)
+    if args.tiktok_ads_token:
+        setup_tiktok_ads_token(args.project)
     if args.snapchat:
         setup_snapchat(args.project)
-    if args.status or not any([args.init_keys, args.meta, args.meta_token, args.meta_ads_token, args.tiktok, args.snapchat]):
+    if args.status or not any([args.init_keys, args.meta, args.meta_token, args.meta_ads_token, args.tiktok, args.tiktok_ads_token, args.snapchat]):
         check_status(args.project)
 
 
