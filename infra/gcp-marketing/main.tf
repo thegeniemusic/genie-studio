@@ -34,6 +34,8 @@ locals {
     "snapchat-profile-id",
     "alibaba-dashscope-api-key",
     "gmix-api-key",
+    "google-workspace-oauth-client-id",
+    "google-workspace-oauth-client-secret",
   ])
 }
 
