@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import subprocess
 import time
 from datetime import datetime, timezone
@@ -103,6 +104,64 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+ORIENT_TO_CW_DEG = {1: 0, 3: 180, 6: 90, 8: 270}
+
+
+def read_tiff_orientation(path: Path) -> int:
+    """Read TIFF/DNG IFD0 Tag 274 (Orientation): 1=0°, 3=180°, 6=90° CW, 8=270° CW."""
+    try:
+        with open(path, "rb") as f:
+            hdr = f.read(65536)
+        if len(hdr) < 16:
+            return 1
+        bo = "<" if hdr[:2] == b"II" else (">" if hdr[:2] == b"MM" else None)
+        if not bo:
+            return 1
+        ifd_off = struct.unpack(bo + "I", hdr[4:8])[0]
+        if ifd_off + 2 > len(hdr):
+            return 1
+        count = struct.unpack(bo + "H", hdr[ifd_off:ifd_off + 2])[0]
+        pos = ifd_off + 2
+        for _ in range(count):
+            if pos + 12 > len(hdr):
+                break
+            tag, typ, cnt, val = struct.unpack(bo + "HHII", hdr[pos:pos + 12])
+            if tag == 274:
+                if typ == 3 and cnt == 1:
+                    return struct.unpack(bo + "H", hdr[pos + 8:pos + 10])[0]
+                return val
+            pos += 12
+    except Exception:
+        return 1
+    return 1
+
+
+def rotate_photo(photo_id: str, delta_cw: int = 90) -> dict[str, Any]:
+    """Rotate a photo's thumbnail by delta_cw (90, 180, 270) and record cumulative rotation."""
+    delta = int(delta_cw) % 360
+    if delta not in (0, 90, 180, 270):
+        raise ValueError("delta_cw must be a multiple of 90")
+
+    def _rot(state: dict[str, Any]):
+        for p in state["photos"]:
+            if p["id"] == photo_id:
+                tpath = Path(p["thumb_path"])
+                if delta and tpath.exists():
+                    subprocess.run(["sips", "-r", str(delta), str(tpath)], capture_output=True, timeout=15, check=True)
+                p["rotation"] = (int(p.get("rotation", 0)) + delta) % 360
+                if delta in (90, 270):
+                    w, h = int(p.get("width", 0)), int(p.get("height", 0))
+                    p["width"], p["height"] = h, w
+                w, h = int(p.get("width", 0)), int(p.get("height", 0))
+                p["orientation"] = "portrait" if h > w else "landscape"
+                p["thumb_v"] = int(p.get("thumb_v", 0)) + 1
+                return p
+        raise KeyError(f"Photo '{photo_id}' not found")
+
+    photo, state = mutate_state(_rot)
+    return {"photo": photo, "revision": state["revision"]}
+
+
 def extract_raw_embedded_jpeg(src_path: Path) -> bytes | None:
     """Fast extraction of the largest embedded full-res JPEG preview inside DNG/RAW files."""
     try:
@@ -155,6 +214,11 @@ def _generate_thumbnail(src_path: Path, photo_id: str) -> tuple[Path, int, int]:
                     ["sips", "-s", "format", "jpeg", "-s", "formatOptions", "80", "-Z", "720", str(tmp_jpg), "--out", str(thumb_path)],
                     capture_output=True, timeout=15, check=True,
                 )
+                rot_deg = ORIENT_TO_CW_DEG.get(read_tiff_orientation(src_path), 0)
+                if rot_deg in (90, 180, 270) and thumb_path.exists():
+                    subprocess.run(["sips", "-r", str(rot_deg), str(thumb_path)], capture_output=True, timeout=15, check=True)
+                    if rot_deg in (90, 270) and width > height:
+                        width, height = height, width
                 if thumb_path.exists():
                     return thumb_path, width, height
             except Exception:

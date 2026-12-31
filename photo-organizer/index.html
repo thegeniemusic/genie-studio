@@ -196,18 +196,49 @@
     .thumb-wrap {
       position: relative;
       width: 100%;
-      aspect-ratio: 4 / 3;
+      height: 285px;
       background: #070709;
       overflow: hidden;
       cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
     .thumb-wrap img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
       display: block;
       user-select: none;
       -webkit-user-drag: none;
+    }
+    .ori-pill {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(12, 12, 18, 0.78);
+      border: 1px solid rgba(255,255,255,0.14);
+      color: var(--muted);
+    }
+    .rot-btn {
+      position: absolute;
+      top: 10px;
+      right: 44px;
+      z-index: 4;
+      padding: 5px 8px;
+      font-size: 12px;
+      background: rgba(10, 10, 14, 0.78);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 8px;
+      color: var(--text);
     }
     .check-badge {
       position: absolute;
@@ -392,6 +423,8 @@
   <div class="subbar">
     <div class="tabs" id="tabs">
       <button class="tab active" data-filter="inbox">Inbox (<span id="cntInbox">0</span>)</button>
+      <button class="tab" data-filter="portrait">Portrait (<span id="cntPort">0</span>)</button>
+      <button class="tab" data-filter="landscape">Landscape (<span id="cntLand">0</span>)</button>
       <button class="tab" data-filter="checked">Checked (<span id="cntChecked">0</span>)</button>
       <button class="tab" data-filter="archived">Archived (<span id="cntArchived">0</span>)</button>
       <button class="tab" data-filter="all">All (<span id="cntAll">0</span>)</button>
@@ -458,11 +491,14 @@
     function filteredPhotos() {
       const q = searchQuery.trim().toLowerCase();
       return (state.photos || []).filter(p => {
+        const ori = p.orientation || ((p.height > p.width) ? "portrait" : "landscape");
         if (activeFilter === "inbox" && p.status === "archived") return false;
+        if (activeFilter === "portrait" && (p.status === "archived" || ori !== "portrait")) return false;
+        if (activeFilter === "landscape" && (p.status === "archived" || ori !== "landscape")) return false;
         if (activeFilter === "checked" && !p.checked) return false;
         if (activeFilter === "archived" && p.status !== "archived") return false;
         if (q) {
-          const hay = [p.filename, p.note || "", p.album || "", ...(p.tags || [])].join(" ").toLowerCase();
+          const hay = [p.filename, p.note || "", p.album || "", ori, ...(p.tags || [])].join(" ").toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -472,10 +508,14 @@
     function render() {
       const all = state.photos || [];
       const inbox = all.filter(p => p.status !== "archived");
+      const ports = inbox.filter(p => (p.orientation || ((p.height > p.width) ? "portrait" : "landscape")) === "portrait");
+      const lands = inbox.filter(p => (p.orientation || ((p.height > p.width) ? "portrait" : "landscape")) === "landscape");
       const checked = all.filter(p => p.checked);
       const archived = all.filter(p => p.status === "archived");
 
       document.getElementById("cntInbox").textContent = inbox.length;
+      document.getElementById("cntPort").textContent = ports.length;
+      document.getElementById("cntLand").textContent = lands.length;
       document.getElementById("cntChecked").textContent = checked.length;
       document.getElementById("cntArchived").textContent = archived.length;
       document.getElementById("cntAll").textContent = all.length;
@@ -574,6 +614,8 @@
         });
 
         const dims = (p.width && p.height) ? `${p.width}×${p.height}` : "";
+        const ori = p.orientation || ((p.height > p.width) ? "portrait" : "landscape");
+        const tv = p.thumb_v || 1;
         const tagsHtml = (p.tags || []).map(t => `<span class="tag">#${escapeHtml(t)}</span>`).join("");
 
         card.innerHTML = `
@@ -582,8 +624,10 @@
               <input type="checkbox" ${p.checked ? "checked" : ""} />
               <span>${p.checked ? "Archive" : "Select"}</span>
             </label>
+            <button class="rot-btn" title="Rotate 90° clockwise">↻</button>
             <button class="zoom-btn" title="Zoom preview">⤢</button>
-            <img src="/thumb/${p.id}" loading="lazy" alt="${escapeHtml(p.filename)}" />
+            <img src="/thumb/${p.id}?v=${tv}" loading="lazy" alt="${escapeHtml(p.filename)}" />
+            <span class="ori-pill">${ori}</span>
             ${p.status === "archived" ? `<span class="status-pill">Archived</span>` : ""}
           </div>
           <div class="meta">
@@ -601,6 +645,7 @@
         const cb = card.querySelector('input[type="checkbox"]');
         const badge = card.querySelector(".check-badge");
         const thumb = card.querySelector(".thumb-wrap");
+        const rotBtn = card.querySelector(".rot-btn");
         const zoomBtn = card.querySelector(".zoom-btn");
         const noteInput = card.querySelector(".note-input");
 
@@ -624,8 +669,14 @@
           handleToggle(e);
         });
         thumb.addEventListener("click", (e) => {
-          if (e.target.closest(".zoom-btn") || e.target.closest(".check-badge")) return;
+          if (e.target.closest(".zoom-btn") || e.target.closest(".rot-btn") || e.target.closest(".check-badge")) return;
           handleToggle(e);
+        });
+        rotBtn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          await apiPost("/api/rotate", { id: p.id, delta: 90 });
+          showToast(`Rotated ${p.filename} 90°`);
+          await fetchState(true);
         });
         zoomBtn.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -894,7 +945,7 @@
     // Lightbox with Prev / Next / Spacebar check
     function openLightbox(p) {
       lightboxPhotoId = p.id;
-      document.getElementById("lbImg").src = `/full/${p.id}`;
+      document.getElementById("lbImg").src = `/full/${p.id}?v=${p.thumb_v || 1}`;
       document.getElementById("lbCaption").textContent = `${p.filename} · ${p.checked ? "✓ Checked for Archive" : "Unchecked"}`;
       document.getElementById("lightbox").classList.add("open");
     }

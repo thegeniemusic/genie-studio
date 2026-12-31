@@ -88,14 +88,28 @@ class GalleryHandler(BaseHTTPRequestHandler):
             for p in state["photos"]:
                 if p["id"] == pid:
                     fp = Path(p.get("archived_path") or p["stored_path"])
-                    # For RAW/DNG, stream the full-res embedded camera JPEG preview directly!
+                    # For RAW/DNG, stream the full-res embedded camera JPEG preview directly (rotated if needed!)
                     if fp.suffix.lower() in store.RAW_EXTS and fp.exists():
                         emb = store.extract_raw_embedded_jpeg(fp)
                         if emb:
+                            rot = int(p.get("rotation", 0)) % 360
+                            if rot in (90, 180, 270):
+                                import tempfile, subprocess
+                                with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tf:
+                                    tf.write(emb)
+                                    tname = tf.name
+                                try:
+                                    subprocess.run(["sips", "-r", str(rot), tname], capture_output=True, timeout=15, check=True)
+                                    emb = Path(tname).read_bytes()
+                                finally:
+                                    try:
+                                        os.remove(tname)
+                                    except OSError:
+                                        pass
                             self.send_response(200)
                             self.send_header("Content-Type", "image/jpeg")
                             self.send_header("Content-Length", str(len(emb)))
-                            self.send_header("Cache-Control", "public, max-age=3600")
+                            self.send_header("Cache-Control", "no-store")
                             self.end_headers()
                             self.wfile.write(emb)
                             return
@@ -167,6 +181,12 @@ class GalleryHandler(BaseHTTPRequestHandler):
             if path == "/api/reorder":
                 body = self._read_json()
                 res = store.reorder_photos(body.get("ids") or [])
+                self._send_json({"ok": True, **res})
+                return
+
+            if path == "/api/rotate":
+                body = self._read_json()
+                res = store.rotate_photo(body["id"], int(body.get("delta", 90)))
                 self._send_json({"ok": True, **res})
                 return
 
