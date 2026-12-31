@@ -455,8 +455,11 @@ def archive_selected(
     album_name: str = "",
     photo_ids: list[str] | None = None,
     copy_only: bool = False,
+    export_jpg_for_raw: bool = True,
 ) -> dict[str, Any]:
-    """Archive checked photos (or explicit photo_ids) into ~/Documents/Genie_Photo_Organizer/Archive/<folder>/."""
+    """Archive checked photos (or explicit photo_ids) into ~/Genie_Photo_Organizer/Archive/<folder>/.
+    For RAW/DNG files, copies the RAW master into RAW/ and exports an upright full-res ready-to-share JPG into JPG/.
+    """
     ensure_dirs()
     stamp = datetime.now().strftime("%Y-%m-%d")
     clean_album = "".join(c if (c.isalnum() or c in "-_ ") else "_" for c in album_name).strip().replace(" ", "_")
@@ -474,24 +477,55 @@ def archive_selected(
             src = Path(p.get("archived_path") or p["stored_path"])
             if not src.exists():
                 continue
-            dest = dest_dir / p["filename"]
+
+            is_raw = src.suffix.lower() in RAW_EXTS
+            target_raw_dir = (dest_dir / "RAW") if (is_raw and export_jpg_for_raw) else dest_dir
+            target_raw_dir.mkdir(parents=True, exist_ok=True)
+
+            dest = target_raw_dir / p["filename"]
             if dest.exists():
-                dest = dest_dir / f"{p['id']}_{p['filename']}"
+                dest = target_raw_dir / f"{p['id']}_{p['filename']}"
             if copy_only or p.get("external_link"):
                 # Always COPY off external hard drives so the original SSD stays untouched!
                 shutil.copy2(src, dest)
             else:
                 shutil.move(str(src), str(dest))
                 p["stored_path"] = str(dest)
+
+            jpg_dest_str = None
+            if is_raw and export_jpg_for_raw:
+                jpg_dir = dest_dir / "JPG"
+                jpg_dir.mkdir(parents=True, exist_ok=True)
+                jpg_name = Path(p["filename"]).stem + ".jpg"
+                jpg_dest = jpg_dir / jpg_name
+                if jpg_dest.exists():
+                    jpg_dest = jpg_dir / f"{p['id']}_{jpg_name}"
+                emb = extract_raw_embedded_jpeg(src)
+                if emb:
+                    jpg_dest.write_bytes(emb)
+                else:
+                    subprocess.run(
+                        ["sips", "-s", "format", "jpeg", "-s", "formatOptions", "92", str(src), "--out", str(jpg_dest)],
+                        capture_output=True, timeout=30, check=False,
+                    )
+                rot = int(p.get("rotation", 0)) % 360
+                if rot in (90, 180, 270) and jpg_dest.exists():
+                    subprocess.run(["sips", "-r", str(rot), str(jpg_dest)], capture_output=True, timeout=20, check=False)
+                if jpg_dest.exists():
+                    jpg_dest_str = str(jpg_dest)
+
             p["status"] = "archived"
             p["checked"] = False
             p["album"] = album_name or folder_name
             p["archived_at"] = _now_iso()
             p["archived_path"] = str(dest)
+            if jpg_dest_str:
+                p["archived_jpg_path"] = jpg_dest_str
             archived_items.append({
                 "id": p["id"],
                 "filename": p["filename"],
                 "archived_path": str(dest),
+                "archived_jpg_path": jpg_dest_str,
                 "tags": p.get("tags", []),
                 "note": p.get("note", ""),
             })
