@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+"""
+Shared atomic state store, HEIC/image thumbnailer, and archiver for
+The Genie Photo Organizer (shared between the localhost web gallery & MCP server).
+"""
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+DATA_ROOT = Path(os.environ.get("PHOTO_ORGANIZER_DIR", Path.home() / "Genie_Photo_Organizer"))
+INBOX_DIR = DATA_ROOT / "inbox"
+THUMBS_DIR = DATA_ROOT / "thumbs"
+ARCHIVE_DIR = DATA_ROOT / "Archive"
+STATE_PATH = DATA_ROOT / "state.json"
+LOCK_PATH = DATA_ROOT / ".state.lock"
+
+SUPPORTED_EXTS = {
+    ".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".gif", ".tif", ".tiff", ".bmp",
+}
+
+
+def ensure_dirs() -> None:
+    INBOX_DIR.mkdir(parents=True, exist_ok=True)
+    THUMBS_DIR.mkdir(parents=True, exist_ok=True)
+    ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def _default_state() -> dict[str, Any]:
+    return {
+        "version": 1,
+        "updated_at": _now_iso(),
+        "revision": 0,
+        "archive_root": str(ARCHIVE_DIR),
+        "photos": [],
+        "archive_batches": [],
+    }
+
+
+def _read_state_unlocked() -> dict[str, Any]:
+    ensure_dirs()
+    if not STATE_PATH.exists():
+        return _default_state()
+    try:
+        with open(STATE_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict) or "photos" not in data:
+            return _default_state()
+        return data
+    except Exception:
+        return _default_state()
+
+
+def _write_state_unlocked(state: dict[str, Any]) -> dict[str, Any]:
+    ensure_dirs()
+    state["updated_at"] = _now_iso()
+    state["revision"] = int(state.get("revision", 0)) + 1
+    tmp = STATE_PATH.with_suffix(".json.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=2)
+    os.replace(tmp, STATE_PATH)
+    return state
+
+
+def load_state() -> dict[str, Any]:
+    ensure_dirs()
+    with open(LOCK_PATH, "a+", encoding="utf-8") as lf:
+        fcntl.flock(lf, fcntl.LOCK_SH)
+        try:
+            return _read_state_unlocked()
+        finally:
+            fcntl.flock(lf, fcntl.LOCK_UN)
+
+
+def mutate_state(fn) -> Any:
+    ensure_dirs()
+    with open(LOCK_PATH, "a+", encoding="utf-8") as lf:
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        try:
+            state = _read_state_unlocked()
+            res = fn(state)
+            _write_state_unlocked(state)
+            return res, state
+        finally:
+            fcntl.flock(lf, fcntl.LOCK_UN)
+
+
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _generate_thumbnail(src_path: Path, photo_id: str) -> tuple[Path, int, int]:
+    """Generate a fast browser-friendly JPEG thumbnail (handles HEIC/TIFF/WEBP/PNG/JPG via macOS sips or magick)."""
+    ensure_dirs()
+    thumb_path = THUMBS_DIR / f"{photo_id}.jpg"
+    width, height = 0, 0
+
+    # Try macOS native sips first (blazing fast & supports HEIC natively)
+    try:
+        out = subprocess.run(
+            ["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(src_path)],
+            capture_output=True, text=True, timeout=10,
+        )
+        for line in out.stdout.splitlines():
+            if "pixelWidth:" in line:
+                width = int(line.split(":")[1].strip())
+            elif "pixelHeight:" in line:
+                height = int(line.split(":")[1].strip())
+        subprocess.run(
+            ["sips", "-s", "format", "jpeg", "-s", "formatOptions", "82", "-Z", "640", str(src_path), "--out", str(thumb_path)],
+            capture_output=True, timeout=20, check=True,
+        )
+    except Exception:
+        # Fallback to ImageMagick `magick` (handles webp/odd formats)
+        if shutil.which("magick"):
+            subprocess.run(
+                ["magick", str(src_path), "-auto-orient", "-thumbnail", "640x640>", "-quality", "82", str(thumb_path)],
+                capture_output=True, timeout=20,
+            )
+            ident = subprocess.run(
+                ["magick", "identify", "-format", "%w %h", str(src_path)],
+                capture_output=True, text=True, timeout=10,
+            )
+            parts = ident.stdout.strip().split()
+            if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+                width, height = int(parts[0]), int(parts[1])
+
+    if not thumb_path.exists():
+        # Last-resort direct copy if browser-renderable
+        shutil.copy2(src_path, thumb_path)
+
+    return thumb_path, width, height
+
+
+def add_photo_bytes(filename: str, data: bytes, source_path: str = "", tags: list[str] | None = None) -> dict[str, Any]:
+    """Ingest a photo (deduplicated by SHA-256) into the organizer inbox + generate thumbnail."""
+    ensure_dirs()
+    safe_name = Path(filename).name.replace("/", "_").replace("\\", "_")
+    ext = Path(safe_name).suffix.lower() or ".jpg"
+    if ext not in SUPPORTED_EXTS:
+        raise ValueError(f"Unsupported photo format '{ext}' for {safe_name}")
+
+    digest = _sha256_bytes(data)
+    photo_id = digest[:12]
+
+    # Check deduplication before writing
+    existing_state = load_state()
+    for p in existing_state["photos"]:
+        if p["id"] == photo_id:
+            return {"photo": p, "duplicate": True}
+
+    stored_name = f"{photo_id}_{safe_name}"
+    stored_path = INBOX_DIR / stored_name
+    with open(stored_path, "wb") as f:
+        f.write(data)
+
+    thumb_path, width, height = _generate_thumbnail(stored_path, photo_id)
+    record = {
+        "id": photo_id,
+        "filename": safe_name,
+        "stored_path": str(stored_path),
+        "thumb_path": str(thumb_path),
+        "source_path": source_path,
+        "size_bytes": len(data),
+        "width": width,
+        "height": height,
+        "sha256": digest,
+        "checked": False,
+        "status": "inbox",  # inbox | archived
+        "album": "",
+        "tags": list(tags or []),
+        "note": "",
+        "added_at": _now_iso(),
+        "archived_at": None,
+        "archived_path": None,
+    }
+
+    def _insert(state: dict[str, Any]):
+        for p in state["photos"]:
+            if p["id"] == photo_id:
+                return {"photo": p, "duplicate": True}
+        state["photos"].insert(0, record)
+        return {"photo": record, "duplicate": False}
+
+    res, _ = mutate_state(_insert)
+    return res
+
+
+def add_local_file(file_path: str, tags: list[str] | None = None) -> dict[str, Any]:
+    p = Path(file_path).expanduser().resolve()
+    if not p.is_file():
+        raise FileNotFoundError(f"File not found: {p}")
+    data = p.read_bytes()
+    return add_photo_bytes(p.name, data, source_path=str(p), tags=tags)
+
+
+def set_selection(photo_ids: list[str] | None, checked: bool, apply_all: bool = False) -> dict[str, Any]:
+    id_set = set(photo_ids or [])
+
+    def _update(state: dict[str, Any]):
+        changed = []
+        for p in state["photos"]:
+            if apply_all or p["id"] in id_set:
+                if p.get("status") != "archived" or p["id"] in id_set:
+                    p["checked"] = bool(checked)
+                    changed.append(p["id"])
+        return {"updated_ids": changed, "checked": bool(checked), "count": len(changed)}
+
+    res, state = mutate_state(_update)
+    res["revision"] = state["revision"]
+    return res
+
+
+def update_photo_meta(
+    photo_id: str,
+    *,
+    checked: bool | None = None,
+    tags: list[str] | None = None,
+    note: str | None = None,
+    album: str | None = None,
+) -> dict[str, Any]:
+    def _update(state: dict[str, Any]):
+        for p in state["photos"]:
+            if p["id"] == photo_id:
+                if checked is not None:
+                    p["checked"] = bool(checked)
+                if tags is not None:
+                    p["tags"] = [t.strip() for t in tags if t.strip()]
+                if note is not None:
+                    p["note"] = note
+                if album is not None:
+                    p["album"] = album.strip()
+                return p
+        raise KeyError(f"Photo '{photo_id}' not found")
+
+    photo, state = mutate_state(_update)
+    return {"photo": photo, "revision": state["revision"]}
+
+
+def reorder_photos(ordered_ids: list[str]) -> dict[str, Any]:
+    def _update(state: dict[str, Any]):
+        by_id = {p["id"]: p for p in state["photos"]}
+        new_list = [by_id[i] for i in ordered_ids if i in by_id]
+        seen = set(ordered_ids)
+        new_list.extend([p for p in state["photos"] if p["id"] not in seen])
+        state["photos"] = new_list
+        return {"count": len(new_list)}
+
+    res, state = mutate_state(_update)
+    res["revision"] = state["revision"]
+    return res
+
+
+def archive_selected(
+    album_name: str = "",
+    photo_ids: list[str] | None = None,
+    copy_only: bool = False,
+) -> dict[str, Any]:
+    """Archive checked photos (or explicit photo_ids) into ~/Documents/Genie_Photo_Organizer/Archive/<folder>/."""
+    ensure_dirs()
+    stamp = datetime.now().strftime("%Y-%m-%d")
+    clean_album = "".join(c if (c.isalnum() or c in "-_ ") else "_" for c in album_name).strip().replace(" ", "_")
+    folder_name = f"{stamp}_{clean_album}" if clean_album else f"{stamp}_Archive"
+    dest_dir = ARCHIVE_DIR / folder_name
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    id_set = set(photo_ids or [])
+
+    def _archive(state: dict[str, Any]):
+        archived_items = []
+        for p in state["photos"]:
+            target_match = (p["id"] in id_set) if id_set else (p.get("checked") and p.get("status") != "archived")
+            if not target_match:
+                continue
+            src = Path(p.get("archived_path") or p["stored_path"])
+            if not src.exists():
+                continue
+            dest = dest_dir / p["filename"]
+            if dest.exists():
+                dest = dest_dir / f"{p['id']}_{p['filename']}"
+            if copy_only:
+                shutil.copy2(src, dest)
+            else:
+                shutil.move(str(src), str(dest))
+                p["stored_path"] = str(dest)
+            p["status"] = "archived"
+            p["checked"] = False
+            p["album"] = album_name or folder_name
+            p["archived_at"] = _now_iso()
+            p["archived_path"] = str(dest)
+            archived_items.append({
+                "id": p["id"],
+                "filename": p["filename"],
+                "archived_path": str(dest),
+                "tags": p.get("tags", []),
+                "note": p.get("note", ""),
+            })
+
+        batch = {
+            "folder": str(dest_dir),
+            "album": album_name or folder_name,
+            "archived_at": _now_iso(),
+            "count": len(archived_items),
+            "items": archived_items,
+        }
+        if archived_items:
+            state.setdefault("archive_batches", []).insert(0, batch)
+            manifest = dest_dir / "archive_manifest.json"
+            with open(manifest, "w", encoding="utf-8") as mf:
+                json.dump(batch, mf, indent=2)
+        return batch
+
+    batch, state = mutate_state(_archive)
+    batch["revision"] = state["revision"]
+    return batch
+
+
+def delete_photos(photo_ids: list[str], delete_files: bool = False) -> dict[str, Any]:
+    id_set = set(photo_ids)
+
+    def _delete(state: dict[str, Any]):
+        kept = []
+        removed = []
+        for p in state["photos"]:
+            if p["id"] in id_set:
+                removed.append(p["id"])
+                if delete_files:
+                    for key in ("stored_path", "thumb_path"):
+                        fp = p.get(key)
+                        if fp and os.path.exists(fp):
+                            try:
+                                os.remove(fp)
+                            except OSError:
+                                pass
+            else:
+                kept.append(p)
+        state["photos"] = kept
+        return {"removed_ids": removed, "count": len(removed)}
+
+    res, state = mutate_state(_delete)
+    res["revision"] = state["revision"]
+    return res

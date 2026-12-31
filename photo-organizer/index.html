@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The Genie · Photo Organizer &amp; Archive Studio</title>
+  <style>
+    :root {
+      --bg: #0b0b0f;
+      --panel: #14141b;
+      --panel-2: #1c1c26;
+      --border: #2a2a38;
+      --text: #f3f0e8;
+      --muted: #9b978e;
+      --gold: #f5b942;
+      --gold-dim: rgba(245, 185, 66, 0.16);
+      --green: #3ddc84;
+      --danger: #f05a5a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(11, 11, 15, 0.92);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+    .mcp-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--green);
+      background: rgba(61, 220, 132, 0.1);
+      border: 1px solid rgba(61, 220, 132, 0.3);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .mcp-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    button, .btn {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 8px 13px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    button:hover { border-color: #46465c; background: #242432; }
+    button.primary {
+      background: var(--gold);
+      color: #111;
+      border-color: var(--gold);
+    }
+    button.primary:hover { filter: brightness(1.08); }
+    button.primary:disabled { opacity: 0.4; cursor: not-allowed; }
+    button.danger { color: #ff8e8e; border-color: rgba(240, 90, 90, 0.35); }
+    button.danger:hover { background: rgba(240, 90, 90, 0.16); }
+    input[type="text"] {
+      font: inherit;
+      font-size: 13px;
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 8px 12px;
+      outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--gold); }
+
+    .subbar {
+      padding: 12px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+    }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--gold-dim);
+      border-color: rgba(245, 185, 66, 0.35);
+      color: var(--gold);
+    }
+    .stats {
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .stats strong { color: var(--text); }
+
+    .dropzone {
+      margin: 18px 22px 8px;
+      border: 2px dashed #343448;
+      border-radius: 14px;
+      padding: 20px;
+      text-align: center;
+      background: linear-gradient(180deg, rgba(245,185,66,0.04), rgba(20,20,27,0.6));
+      transition: all 0.16s ease;
+      cursor: pointer;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--gold);
+      background: rgba(245, 185, 66, 0.1);
+    }
+    .dropzone strong { color: var(--gold); }
+    .dropzone p { margin: 5px 0 0; font-size: 13px; color: var(--muted); }
+    #uploadProgress {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--gold);
+      min-height: 16px;
+    }
+
+    main {
+      padding: 14px 22px 60px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      position: relative;
+      background: var(--panel);
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+      display: flex;
+      flex-direction: column;
+    }
+    .card:hover { border-color: #4a4a63; }
+    .card.checked {
+      border-color: var(--gold);
+      box-shadow: 0 0 0 2px rgba(245, 185, 66, 0.25), 0 10px 26px rgba(0,0,0,0.45);
+    }
+    .card.archived { opacity: 0.78; }
+    .card.dragging { opacity: 0.4; transform: scale(0.97); }
+    .thumb-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #070709;
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .thumb-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+    .check-badge {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(10, 10, 14, 0.82);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.16);
+      padding: 5px 9px;
+      border-radius: 9px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .card.checked .check-badge {
+      background: var(--gold);
+      color: #111;
+      border-color: var(--gold);
+    }
+    .check-badge input[type="checkbox"] {
+      width: 17px;
+      height: 17px;
+      margin: 0;
+      accent-color: #111;
+      cursor: pointer;
+    }
+    .check-badge span {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .zoom-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 4;
+      padding: 5px 8px;
+      font-size: 12px;
+      background: rgba(10, 10, 14, 0.78);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 8px;
+      color: var(--text);
+    }
+    .status-pill {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3px 7px;
+      border-radius: 6px;
+      background: rgba(61, 220, 132, 0.9);
+      color: #081c10;
+    }
+    .meta {
+      padding: 10px 12px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex: 1;
+    }
+    .fname {
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .submeta {
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+    }
+    .note-input {
+      width: 100%;
+      font-size: 12px !important;
+      padding: 6px 8px !important;
+      background: #0e0e14 !important;
+    }
+    .tags-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .tag {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--gold-dim);
+      color: var(--gold);
+      font-weight: 600;
+    }
+    .empty {
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--muted);
+    }
+    .fullscreen-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(10, 10, 14, 0.88);
+      border: 4px dashed var(--gold);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--gold);
+      pointer-events: none;
+    }
+    .fullscreen-overlay.show { display: flex; }
+
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(0,0,0,0.9);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      padding: 24px;
+      gap: 12px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: 92vw;
+      max-height: 82vh;
+      border-radius: 10px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.7);
+    }
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 250;
+      background: var(--panel-2);
+      border: 1px solid var(--gold);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+      display: none;
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <div id="dragOverlay" class="fullscreen-overlay">Drop photos anywhere to add to your Gallery</div>
+
+  <header>
+    <div class="brand">
+      <h1>The Genie · Photo Archive Studio</h1>
+      <span class="mcp-pill" id="mcpStatus">
+        <span class="mcp-dot"></span>
+        <span>Linked to AI MCP</span>
+      </span>
+    </div>
+    <div class="toolbar">
+      <input type="text" id="albumName" placeholder="Archive folder / album name (optional)" style="width:230px;" />
+      <button class="primary" id="archiveBtn" disabled>Archive Checked (0)</button>
+      <button id="selectAllBtn">Select All</button>
+      <button id="clearSelBtn">Uncheck All</button>
+      <button class="danger" id="removeBtn" disabled>Remove Checked</button>
+      <input type="file" id="fileInput" accept="image/*" multiple hidden />
+      <button id="addBtn">+ Add Photos</button>
+    </div>
+  </header>
+
+  <div class="subbar">
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-filter="inbox">Inbox (<span id="cntInbox">0</span>)</button>
+      <button class="tab" data-filter="checked">Checked (<span id="cntChecked">0</span>)</button>
+      <button class="tab" data-filter="archived">Archived (<span id="cntArchived">0</span>)</button>
+      <button class="tab" data-filter="all">All (<span id="cntAll">0</span>)</button>
+    </div>
+    <div class="stats">
+      <input type="text" id="searchBox" placeholder="Filter by filename, tag, or note..." style="width:220px;" />
+      <span>Drag cards to reorder · Shift-click to select range · AI reads your checkboxes live</span>
+    </div>
+  </div>
+
+  <div class="dropzone" id="dropzone">
+    <strong>Drag &amp; drop photos here</strong> (JPG, PNG, HEIC, WEBP, TIFF — drop 1 or 100 at once)
+    <p>Originals stay safely on your Mac inside <code>~/Documents/Genie_Photo_Organizer/</code> and sync live with Orca MCP.</p>
+    <div id="uploadProgress"></div>
+  </div>
+
+  <main>
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="emptyState" style="display:none;">
+      No photos in this view yet. Drag photos onto this page or ask your AI assistant to load photos from any folder!
+    </div>
+  </main>
+
+  <div class="lightbox" id="lightbox">
+    <img id="lbImg" src="" alt="" />
+    <div style="display:flex;gap:12px;align-items:center;">
+      <span id="lbCaption" style="font-size:14px;color:#ddd;"></span>
+      <button id="lbToggle" class="primary">Toggle Archive Check</button>
+      <button id="lbClose">Close (Esc)</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    let state = { photos: [], revision: -1 };
+    let activeFilter = "inbox";
+    let searchQuery = "";
+    let lastClickedIndex = null;
+    let dragPhotoId = null;
+    let lightboxPhotoId = null;
+    let toastTimer = null;
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove("show"), 3200);
+    }
+
+    function fmtSize(bytes) {
+      if (!bytes) return "";
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + " KB";
+      return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+    }
+
+    function filteredPhotos() {
+      const q = searchQuery.trim().toLowerCase();
+      return (state.photos || []).filter(p => {
+        if (activeFilter === "inbox" && p.status === "archived") return false;
+        if (activeFilter === "checked" && !p.checked) return false;
+        if (activeFilter === "archived" && p.status !== "archived") return false;
+        if (q) {
+          const hay = [p.filename, p.note || "", p.album || "", ...(p.tags || [])].join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function render() {
+      const all = state.photos || [];
+      const inbox = all.filter(p => p.status !== "archived");
+      const checked = all.filter(p => p.checked);
+      const archived = all.filter(p => p.status === "archived");
+
+      document.getElementById("cntInbox").textContent = inbox.length;
+      document.getElementById("cntChecked").textContent = checked.length;
+      document.getElementById("cntArchived").textContent = archived.length;
+      document.getElementById("cntAll").textContent = all.length;
+
+      const archiveBtn = document.getElementById("archiveBtn");
+      const checkedUnarchived = checked.filter(p => p.status !== "archived");
+      archiveBtn.textContent = `Archive Checked (${checkedUnarchived.length})`;
+      archiveBtn.disabled = checkedUnarchived.length === 0;
+
+      const removeBtn = document.getElementById("removeBtn");
+      removeBtn.disabled = checked.length === 0;
+
+      document.getElementById("mcpStatus").innerHTML =
+        `<span class="mcp-dot"></span><span>Linked to AI MCP · rev #${state.revision}</span>`;
+
+      const list = filteredPhotos();
+      const grid = document.getElementById("grid");
+      const empty = document.getElementById("emptyState");
+
+      if (list.length === 0) {
+        grid.innerHTML = "";
+        empty.style.display = "block";
+        return;
+      }
+      empty.style.display = "none";
+
+      // Avoid clobbering an actively focused note input
+      const focusedId = document.activeElement?.dataset?.noteFor || null;
+      if (focusedId) return;
+
+      grid.innerHTML = "";
+      list.forEach((p, idx) => {
+        const card = document.createElement("div");
+        card.className = "card" + (p.checked ? " checked" : "") + (p.status === "archived" ? " archived" : "");
+        card.draggable = true;
+        card.dataset.id = p.id;
+
+        card.addEventListener("dragstart", (e) => {
+          dragPhotoId = p.id;
+          card.classList.add("dragging");
+          e.dataTransfer.effectAllowed = "move";
+        });
+        card.addEventListener("dragend", () => {
+          card.classList.remove("dragging");
+          dragPhotoId = null;
+        });
+        card.addEventListener("dragover", (e) => {
+          if (dragPhotoId && dragPhotoId !== p.id) {
+            e.preventDefault();
+          }
+        });
+        card.addEventListener("drop", async (e) => {
+          if (!dragPhotoId || dragPhotoId === p.id) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const ids = state.photos.map(x => x.id);
+          const from = ids.indexOf(dragPhotoId);
+          const to = ids.indexOf(p.id);
+          if (from !== -1 && to !== -1) {
+            ids.splice(from, 1);
+            ids.splice(to, 0, dragPhotoId);
+            await apiPost("/api/reorder", { ids });
+            await fetchState(true);
+          }
+        });
+
+        const dims = (p.width && p.height) ? `${p.width}×${p.height}` : "";
+        const tagsHtml = (p.tags || []).map(t => `<span class="tag">#${escapeHtml(t)}</span>`).join("");
+
+        card.innerHTML = `
+          <div class="thumb-wrap">
+            <label class="check-badge">
+              <input type="checkbox" ${p.checked ? "checked" : ""} />
+              <span>${p.checked ? "Archive" : "Select"}</span>
+            </label>
+            <button class="zoom-btn" title="Zoom preview">⤢</button>
+            <img src="/thumb/${p.id}" loading="lazy" alt="${escapeHtml(p.filename)}" />
+            ${p.status === "archived" ? `<span class="status-pill">Archived</span>` : ""}
+          </div>
+          <div class="meta">
+            <div class="fname" title="${escapeHtml(p.filename)}">${escapeHtml(p.filename)}</div>
+            <div class="submeta">
+              <span>${dims}</span>
+              <span>${fmtSize(p.size_bytes)}</span>
+            </div>
+            ${tagsHtml ? `<div class="tags-row">${tagsHtml}</div>` : ""}
+            <input type="text" class="note-input" data-note-for="${p.id}"
+              placeholder="Add note or #tag..." value="${escapeAttr(p.note || "")}" />
+          </div>
+        `;
+
+        const cb = card.querySelector('input[type="checkbox"]');
+        const badge = card.querySelector(".check-badge");
+        const thumb = card.querySelector(".thumb-wrap");
+        const zoomBtn = card.querySelector(".zoom-btn");
+        const noteInput = card.querySelector(".note-input");
+
+        async function handleToggle(ev) {
+          const newChecked = !p.checked;
+          if (ev.shiftKey && lastClickedIndex !== null) {
+            const start = Math.min(lastClickedIndex, idx);
+            const end = Math.max(lastClickedIndex, idx);
+            const rangeIds = list.slice(start, end + 1).map(x => x.id);
+            await apiPost("/api/select-batch", { ids: rangeIds, checked: newChecked });
+          } else {
+            await apiPost("/api/toggle", { id: p.id, checked: newChecked });
+          }
+          lastClickedIndex = idx;
+          await fetchState(true);
+        }
+
+        badge.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          handleToggle(e);
+        });
+        thumb.addEventListener("click", (e) => {
+          if (e.target.closest(".zoom-btn") || e.target.closest(".check-badge")) return;
+          handleToggle(e);
+        });
+        zoomBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openLightbox(p);
+        });
+
+        noteInput.addEventListener("change", async () => {
+          const val = noteInput.value;
+          const hashTags = [...val.matchAll(/#([a-zA-Z0-9_-]+)/g)].map(m => m[1]);
+          const mergedTags = Array.from(new Set([...(p.tags || []), ...hashTags]));
+          await apiPost("/api/toggle", { id: p.id, note: val, tags: mergedTags });
+          showToast("Saved note");
+          await fetchState(true);
+        });
+
+        grid.appendChild(card);
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    }
+    function escapeAttr(s) { return escapeHtml(s); }
+
+    async function apiPost(url, payload) {
+      const r = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      return r.json();
+    }
+
+    async function fetchState(force = false) {
+      try {
+        const r = await fetch("/api/state", { cache: "no-store" });
+        const data = await r.json();
+        if (force || data.revision !== state.revision) {
+          state = data;
+          render();
+        }
+      } catch (e) {
+        document.getElementById("mcpStatus").innerHTML =
+          `<span style="color:#f05a5a;">Disconnected — retrying...</span>`;
+      }
+    }
+
+    async function uploadFiles(fileList) {
+      const files = Array.from(fileList).filter(f => f.type.startsWith("image/") || /\.(heic|heif|jpg|jpeg|png|webp|gif|tif|tiff)$/i.test(f.name));
+      if (!files.length) {
+        showToast("Drop image files (JPG, PNG, HEIC, WEBP, TIFF)");
+        return;
+      }
+      const prog = document.getElementById("uploadProgress");
+      let added = 0, dupes = 0;
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        prog.textContent = `Importing ${i + 1} / ${files.length}: ${f.name}...`;
+        const r = await fetch("/api/upload", {
+          method: "POST",
+          headers: { "X-Filename": encodeURIComponent(f.name) },
+          body: f,
+        });
+        const res = await r.json();
+        if (res.ok) {
+          if (res.duplicate) dupes++; else added++;
+        }
+      }
+      prog.textContent = "";
+      showToast(`Imported ${added} photo(s)` + (dupes ? ` (${dupes} already in gallery)` : ""));
+      await fetchState(true);
+    }
+
+    // Tabs & search
+    document.getElementById("tabs").addEventListener("click", (e) => {
+      const btn = e.target.closest(".tab");
+      if (!btn) return;
+      document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeFilter = btn.dataset.filter;
+      lastClickedIndex = null;
+      render();
+    });
+    document.getElementById("searchBox").addEventListener("input", (e) => {
+      searchQuery = e.target.value;
+      render();
+    });
+
+    // Toolbar buttons
+    document.getElementById("addBtn").addEventListener("click", () => document.getElementById("fileInput").click());
+    document.getElementById("dropzone").addEventListener("click", () => document.getElementById("fileInput").click());
+    document.getElementById("fileInput").addEventListener("change", (e) => {
+      if (e.target.files.length) uploadFiles(e.target.files);
+      e.target.value = "";
+    });
+
+    document.getElementById("selectAllBtn").addEventListener("click", async () => {
+      const ids = filteredPhotos().map(p => p.id);
+      if (!ids.length) return;
+      await apiPost("/api/select-batch", { ids, checked: true });
+      await fetchState(true);
+    });
+
+    document.getElementById("clearSelBtn").addEventListener("click", async () => {
+      await apiPost("/api/select-batch", { all: true, checked: false });
+      await fetchState(true);
+    });
+
+    document.getElementById("archiveBtn").addEventListener("click", async () => {
+      const album = document.getElementById("albumName").value.trim();
+      const res = await apiPost("/api/archive", { album });
+      if (res.ok) {
+        showToast(`Archived ${res.count} photo(s) → ${res.folder}`);
+        await fetchState(true);
+      } else {
+        showToast("Error: " + res.error);
+      }
+    });
+
+    document.getElementById("removeBtn").addEventListener("click", async () => {
+      const ids = (state.photos || []).filter(p => p.checked).map(p => p.id);
+      if (!ids.length) return;
+      if (!confirm(`Remove ${ids.length} checked photo(s) from the gallery?`)) return;
+      await apiPost("/api/delete", { ids, delete_files: false });
+      showToast(`Removed ${ids.length} photo(s) from gallery`);
+      await fetchState(true);
+    });
+
+    // Full-window drag & drop for external files
+    let dragDepth = 0;
+    window.addEventListener("dragenter", (e) => {
+      if (dragPhotoId) return;
+      if (e.dataTransfer?.types?.includes("Files")) {
+        dragDepth++;
+        document.getElementById("dragOverlay").classList.add("show");
+      }
+    });
+    window.addEventListener("dragleave", () => {
+      if (dragPhotoId) return;
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) document.getElementById("dragOverlay").classList.remove("show");
+    });
+    window.addEventListener("dragover", (e) => {
+      if (!dragPhotoId) e.preventDefault();
+    });
+    window.addEventListener("drop", (e) => {
+      if (dragPhotoId) return;
+      e.preventDefault();
+      dragDepth = 0;
+      document.getElementById("dragOverlay").classList.remove("show");
+      if (e.dataTransfer?.files?.length) uploadFiles(e.dataTransfer.files);
+    });
+
+    // Lightbox
+    function openLightbox(p) {
+      lightboxPhotoId = p.id;
+      document.getElementById("lbImg").src = `/full/${p.id}`;
+      document.getElementById("lbCaption").textContent = `${p.filename} (${p.checked ? "Checked for Archive" : "Not checked"})`;
+      document.getElementById("lightbox").classList.add("open");
+    }
+    document.getElementById("lbClose").addEventListener("click", () => document.getElementById("lightbox").classList.remove("open"));
+    document.getElementById("lbToggle").addEventListener("click", async () => {
+      const p = (state.photos || []).find(x => x.id === lightboxPhotoId);
+      if (!p) return;
+      await apiPost("/api/toggle", { id: p.id, checked: !p.checked });
+      await fetchState(true);
+      const updated = (state.photos || []).find(x => x.id === lightboxPhotoId);
+      if (updated) openLightbox(updated);
+    });
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") document.getElementById("lightbox").classList.remove("open");
+    });
+
+    // Live sync poll (updates immediately when AI edits via MCP)
+    fetchState(true);
+    setInterval(() => fetchState(false), 1200);
+  </script>
+</body>
+</html>
