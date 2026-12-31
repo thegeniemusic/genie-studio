@@ -366,7 +366,7 @@
   </style>
 </head>
 <body>
-  <div id="dragOverlay" class="fullscreen-overlay">Drop photos anywhere to add to your Gallery</div>
+  <div id="dragOverlay" class="fullscreen-overlay">Drop photos or entire folders anywhere to add to your Gallery</div>
 
   <header>
     <div class="brand">
@@ -383,7 +383,9 @@
       <button id="clearSelBtn">Uncheck All</button>
       <button class="danger" id="removeBtn" disabled>Remove Checked</button>
       <input type="file" id="fileInput" accept="image/*" multiple hidden />
+      <input type="file" id="folderInput" webkitdirectory directory multiple hidden />
       <button id="addBtn">+ Add Photos</button>
+      <button id="addFolderBtn">+ Add Folder</button>
     </div>
   </header>
 
@@ -401,8 +403,8 @@
   </div>
 
   <div class="dropzone" id="dropzone">
-    <strong>Drag &amp; drop photos here</strong> (JPG, PNG, HEIC, WEBP, TIFF — drop 1 or 100 at once)
-    <p>Originals stay safely on your Mac inside <code>~/Documents/Genie_Photo_Organizer/</code> and sync live with Orca MCP.</p>
+    <strong>Drag &amp; drop photos OR entire folders from any hard drive</strong> (scans subfolders automatically · JPG, PNG, HEIC, WEBP, TIFF)
+    <p>Auto-tags each photo with its source folder name · Originals saved inside <code>~/Genie_Photo_Organizer/</code> &amp; synced live with Orca MCP.</p>
     <div id="uploadProgress"></div>
   </div>
 
@@ -634,30 +636,129 @@
       }
     }
 
-    async function uploadFiles(fileList) {
-      const files = Array.from(fileList).filter(f => f.type.startsWith("image/") || /\.(heic|heif|jpg|jpeg|png|webp|gif|tif|tiff)$/i.test(f.name));
-      if (!files.length) {
-        showToast("Drop image files (JPG, PNG, HEIC, WEBP, TIFF)");
+    const IMG_EXT_RE = /\.(heic|heif|jpg|jpeg|png|webp|gif|tif|tiff|bmp)$/i;
+
+    function isSupportedPhoto(file) {
+      if (!file || !file.name) return false;
+      // Ignore macOS hidden & external hard drive AppleDouble (._*) metadata files
+      if (file.name.startsWith(".") || file.name.startsWith("._")) return false;
+      return (file.type && file.type.startsWith("image/")) || IMG_EXT_RE.test(file.name);
+    }
+
+    function readAllDirEntries(dirReader) {
+      return new Promise((resolve, reject) => {
+        const all = [];
+        function readBatch() {
+          dirReader.readEntries(
+            (batch) => {
+              if (!batch.length) resolve(all);
+              else { all.push(...batch); readBatch(); }
+            },
+            reject
+          );
+        }
+        readBatch();
+      });
+    }
+
+    async function collectEntryFiles(entry, results, progEl) {
+      if (!entry) return;
+      if (entry.name && (entry.name.startsWith(".") || entry.name === "__MACOSX")) return;
+      if (entry.isFile) {
+        const file = await new Promise((res, rej) => entry.file(res, rej));
+        if (isSupportedPhoto(file)) {
+          const relPath = (entry.fullPath || file.name).replace(/^\/+/, "");
+          const parts = relPath.split("/");
+          const folderTag = parts.length > 1 ? parts[parts.length - 2] : "";
+          results.push({ file, relPath, folderTag });
+          if (progEl && results.length % 15 === 0) {
+            progEl.textContent = `Scanning folders... found ${results.length} photos so far`;
+          }
+        }
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader();
+        const children = await readAllDirEntries(reader);
+        for (const child of children) {
+          await collectEntryFiles(child, results, progEl);
+        }
+      }
+    }
+
+    async function extractDroppedItems(dataTransfer) {
+      const prog = document.getElementById("uploadProgress");
+      const items = dataTransfer?.items ? Array.from(dataTransfer.items) : [];
+      const entries = items
+        .map(it => (typeof it.webkitGetAsEntry === "function" ? it.webkitGetAsEntry() : null))
+        .filter(Boolean);
+
+      if (entries.length) {
+        prog.textContent = "Scanning dropped folder(s)...";
+        const collected = [];
+        for (const entry of entries) {
+          await collectEntryFiles(entry, collected, prog);
+        }
+        return collected;
+      }
+
+      // Fallback to flat FileList
+      return Array.from(dataTransfer?.files || [])
+        .filter(isSupportedPhoto)
+        .map(file => {
+          const relPath = file.webkitRelativePath || file.name;
+          const parts = relPath.split("/");
+          const folderTag = parts.length > 1 ? parts[parts.length - 2] : "";
+          return { file, relPath, folderTag };
+        });
+    }
+
+    async function uploadFileItems(items) {
+      if (!items.length) {
+        showToast("No supported photos found (JPG, PNG, HEIC, WEBP, TIFF)");
         return;
       }
       const prog = document.getElementById("uploadProgress");
-      let added = 0, dupes = 0;
-      for (let i = 0; i < files.length; i++) {
-        const f = files[i];
-        prog.textContent = `Importing ${i + 1} / ${files.length}: ${f.name}...`;
-        const r = await fetch("/api/upload", {
-          method: "POST",
-          headers: { "X-Filename": encodeURIComponent(f.name) },
-          body: f,
-        });
-        const res = await r.json();
-        if (res.ok) {
-          if (res.duplicate) dupes++; else added++;
+      let added = 0, dupes = 0, failed = 0;
+      for (let i = 0; i < items.length; i++) {
+        const { file, relPath, folderTag } = items[i];
+        prog.textContent = `Importing ${i + 1} / ${items.length}: ${relPath}...`;
+        try {
+          const headers = { "X-Filename": encodeURIComponent(file.name) };
+          if (relPath) headers["X-Source-Path"] = encodeURIComponent(relPath);
+          if (folderTag) headers["X-Folder-Tag"] = encodeURIComponent(folderTag);
+          const r = await fetch("/api/upload", {
+            method: "POST",
+            headers,
+            body: file,
+          });
+          const res = await r.json();
+          if (res.ok) {
+            if (res.duplicate) dupes++; else added++;
+          } else {
+            failed++;
+          }
+        } catch (err) {
+          failed++;
         }
+        // Refresh gallery progressively every 12 photos on huge folders so you see them streaming in!
+        if ((i + 1) % 12 === 0) await fetchState(true);
       }
       prog.textContent = "";
-      showToast(`Imported ${added} photo(s)` + (dupes ? ` (${dupes} already in gallery)` : ""));
+      let msg = `Imported ${added} photo(s)`;
+      if (dupes) msg += ` (${dupes} already in gallery)`;
+      if (failed) msg += ` (${failed} skipped)`;
+      showToast(msg);
       await fetchState(true);
+    }
+
+    function fileListToItems(fileList) {
+      return Array.from(fileList || [])
+        .filter(isSupportedPhoto)
+        .map(file => {
+          const relPath = file.webkitRelativePath || file.name;
+          const parts = relPath.split("/");
+          const folderTag = parts.length > 1 ? parts[parts.length - 2] : "";
+          return { file, relPath, folderTag };
+        });
     }
 
     // Tabs & search
@@ -677,9 +778,14 @@
 
     // Toolbar buttons
     document.getElementById("addBtn").addEventListener("click", () => document.getElementById("fileInput").click());
-    document.getElementById("dropzone").addEventListener("click", () => document.getElementById("fileInput").click());
+    document.getElementById("addFolderBtn").addEventListener("click", () => document.getElementById("folderInput").click());
+    document.getElementById("dropzone").addEventListener("click", () => document.getElementById("folderInput").click());
     document.getElementById("fileInput").addEventListener("change", (e) => {
-      if (e.target.files.length) uploadFiles(e.target.files);
+      if (e.target.files.length) uploadFileItems(fileListToItems(e.target.files));
+      e.target.value = "";
+    });
+    document.getElementById("folderInput").addEventListener("change", (e) => {
+      if (e.target.files.length) uploadFileItems(fileListToItems(e.target.files));
       e.target.value = "";
     });
 
@@ -715,7 +821,7 @@
       await fetchState(true);
     });
 
-    // Full-window drag & drop for external files
+    // Full-window drag & drop for external files AND folders (hard drives, Finder, etc.)
     let dragDepth = 0;
     window.addEventListener("dragenter", (e) => {
       if (dragPhotoId) return;
@@ -732,12 +838,13 @@
     window.addEventListener("dragover", (e) => {
       if (!dragPhotoId) e.preventDefault();
     });
-    window.addEventListener("drop", (e) => {
+    window.addEventListener("drop", async (e) => {
       if (dragPhotoId) return;
       e.preventDefault();
       dragDepth = 0;
       document.getElementById("dragOverlay").classList.remove("show");
-      if (e.dataTransfer?.files?.length) uploadFiles(e.dataTransfer.files);
+      const items = await extractDroppedItems(e.dataTransfer);
+      if (items.length) await uploadFileItems(items);
     });
 
     // Lightbox

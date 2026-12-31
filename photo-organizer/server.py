@@ -114,15 +114,17 @@ class GalleryHandler(BaseHTTPRequestHandler):
         try:
             if path == "/api/upload":
                 # Raw single-file upload via X-Filename header (fast, avoids multipart issues on Python 3.13+)
-                fname = self.headers.get("X-Filename", "photo.jpg")
                 from urllib.parse import unquote
-                fname = unquote(fname)
+                fname = unquote(self.headers.get("X-Filename", "photo.jpg"))
+                src_path = unquote(self.headers.get("X-Source-Path", ""))
+                folder_tag = unquote(self.headers.get("X-Folder-Tag", "")).strip()
                 length = int(self.headers.get("Content-Length", "0"))
                 if length <= 0:
                     self._send_json({"error": "Empty upload"}, 400)
                     return
                 data = self.rfile.read(length)
-                res = store.add_photo_bytes(fname, data)
+                tags = [folder_tag] if folder_tag else None
+                res = store.add_photo_bytes(fname, data, source_path=src_path, tags=tags)
                 self._send_json({"ok": True, **res})
                 return
 
