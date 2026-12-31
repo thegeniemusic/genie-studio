@@ -88,8 +88,20 @@ class GalleryHandler(BaseHTTPRequestHandler):
             for p in state["photos"]:
                 if p["id"] == pid:
                     fp = Path(p.get("archived_path") or p["stored_path"])
-                    # If HEIC/TIFF, serve JPEG thumbnail or converted full image for browser compatibility
-                    if fp.suffix.lower() in (".heic", ".heif", ".tif", ".tiff"):
+                    # For RAW/DNG, stream the full-res embedded camera JPEG preview directly!
+                    if fp.suffix.lower() in store.RAW_EXTS and fp.exists():
+                        emb = store.extract_raw_embedded_jpeg(fp)
+                        if emb:
+                            self.send_response(200)
+                            self.send_header("Content-Type", "image/jpeg")
+                            self.send_header("Content-Length", str(len(emb)))
+                            self.send_header("Cache-Control", "public, max-age=3600")
+                            self.end_headers()
+                            self.wfile.write(emb)
+                            return
+                        fp = Path(p["thumb_path"])
+                    # If HEIC/TIFF, serve JPEG thumbnail for browser compatibility
+                    elif fp.suffix.lower() in (".heic", ".heif", ".tif", ".tiff"):
                         fp = Path(p["thumb_path"])
                     if not fp.exists():
                         self.send_error(404)

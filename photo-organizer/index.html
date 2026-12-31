@@ -409,7 +409,9 @@
   </div>
 
   <main>
+    <div id="pagerTop" style="display:none;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;flex-wrap:wrap;"></div>
     <div class="grid" id="grid"></div>
+    <div id="pagerBottom" style="display:none;justify-content:center;align-items:center;margin-top:20px;gap:10px;flex-wrap:wrap;"></div>
     <div class="empty" id="emptyState" style="display:none;">
       No photos in this view yet. Drag photos onto this page or ask your AI assistant to load photos from any folder!
     </div>
@@ -417,9 +419,11 @@
 
   <div class="lightbox" id="lightbox">
     <img id="lbImg" src="" alt="" />
-    <div style="display:flex;gap:12px;align-items:center;">
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:center;">
+      <button id="lbPrev">← Prev</button>
       <span id="lbCaption" style="font-size:14px;color:#ddd;"></span>
-      <button id="lbToggle" class="primary">Toggle Archive Check</button>
+      <button id="lbToggle" class="primary">Toggle Archive Check (Space)</button>
+      <button id="lbNext">Next →</button>
       <button id="lbClose">Close (Esc)</button>
     </div>
   </div>
@@ -434,6 +438,8 @@
     let dragPhotoId = null;
     let lightboxPhotoId = null;
     let toastTimer = null;
+    let currentPage = 1;
+    let pageSize = 120;
 
     function showToast(msg) {
       const t = document.getElementById("toast");
@@ -488,9 +494,13 @@
       const list = filteredPhotos();
       const grid = document.getElementById("grid");
       const empty = document.getElementById("emptyState");
+      const pagerTop = document.getElementById("pagerTop");
+      const pagerBottom = document.getElementById("pagerBottom");
 
       if (list.length === 0) {
         grid.innerHTML = "";
+        pagerTop.style.display = "none";
+        pagerBottom.style.display = "none";
         empty.style.display = "block";
         return;
       }
@@ -500,8 +510,35 @@
       const focusedId = document.activeElement?.dataset?.noteFor || null;
       if (focusedId) return;
 
+      const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
+      if (currentPage > totalPages) currentPage = totalPages;
+      const startIdx = (currentPage - 1) * pageSize;
+      const pageItems = list.slice(startIdx, startIdx + pageSize);
+
+      if (totalPages > 1) {
+        const pagerHtml = `
+          <div style="font-size:13px;color:var(--muted);">
+            Showing <strong>${startIdx + 1}–${Math.min(startIdx + pageSize, list.length)}</strong> of <strong>${list.length}</strong> photos (Page ${currentPage} of ${totalPages})
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button onclick="goPage(1)" ${currentPage === 1 ? "disabled" : ""}>« First</button>
+            <button onclick="goPage(${currentPage - 1})" ${currentPage === 1 ? "disabled" : ""}>← Prev</button>
+            <button onclick="goPage(${currentPage + 1})" ${currentPage === totalPages ? "disabled" : ""}>Next →</button>
+            <button onclick="goPage(${totalPages})" ${currentPage === totalPages ? "disabled" : ""}>Last »</button>
+          </div>
+        `;
+        pagerTop.innerHTML = pagerHtml;
+        pagerBottom.innerHTML = pagerHtml;
+        pagerTop.style.display = "flex";
+        pagerBottom.style.display = "flex";
+      } else {
+        pagerTop.style.display = "none";
+        pagerBottom.style.display = "none";
+      }
+
       grid.innerHTML = "";
-      list.forEach((p, idx) => {
+      pageItems.forEach((p, localIdx) => {
+        const idx = startIdx + localIdx;
         const card = document.createElement("div");
         card.className = "card" + (p.checked ? " checked" : "") + (p.status === "archived" ? " archived" : "");
         card.draggable = true;
@@ -636,7 +673,14 @@
       }
     }
 
-    const IMG_EXT_RE = /\.(heic|heif|jpg|jpeg|png|webp|gif|tif|tiff|bmp)$/i;
+    const IMG_EXT_RE = /\.(heic|heif|jpg|jpeg|png|webp|gif|tif|tiff|bmp|dng|cr2|cr3|nef|arw|raf|orf|rw2)$/i;
+
+    function goPage(n) {
+      currentPage = Math.max(1, n);
+      lastClickedIndex = null;
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
 
     function isSupportedPhoto(file) {
       if (!file || !file.name) return false;
@@ -847,13 +891,22 @@
       if (items.length) await uploadFileItems(items);
     });
 
-    // Lightbox
+    // Lightbox with Prev / Next / Spacebar check
     function openLightbox(p) {
       lightboxPhotoId = p.id;
       document.getElementById("lbImg").src = `/full/${p.id}`;
-      document.getElementById("lbCaption").textContent = `${p.filename} (${p.checked ? "Checked for Archive" : "Not checked"})`;
+      document.getElementById("lbCaption").textContent = `${p.filename} · ${p.checked ? "✓ Checked for Archive" : "Unchecked"}`;
       document.getElementById("lightbox").classList.add("open");
     }
+    function stepLightbox(delta) {
+      const list = filteredPhotos();
+      const idx = list.findIndex(x => x.id === lightboxPhotoId);
+      if (idx === -1) return;
+      const next = list[idx + delta];
+      if (next) openLightbox(next);
+    }
+    document.getElementById("lbPrev").addEventListener("click", () => stepLightbox(-1));
+    document.getElementById("lbNext").addEventListener("click", () => stepLightbox(1));
     document.getElementById("lbClose").addEventListener("click", () => document.getElementById("lightbox").classList.remove("open"));
     document.getElementById("lbToggle").addEventListener("click", async () => {
       const p = (state.photos || []).find(x => x.id === lightboxPhotoId);
@@ -864,7 +917,15 @@
       if (updated) openLightbox(updated);
     });
     window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") document.getElementById("lightbox").classList.remove("open");
+      const lb = document.getElementById("lightbox");
+      if (!lb.classList.contains("open")) return;
+      if (e.key === "Escape") lb.classList.remove("open");
+      else if (e.key === "ArrowRight") stepLightbox(1);
+      else if (e.key === "ArrowLeft") stepLightbox(-1);
+      else if (e.key === " ") {
+        e.preventDefault();
+        document.getElementById("lbToggle").click();
+      }
     });
 
     // Live sync poll (updates immediately when AI edits via MCP)

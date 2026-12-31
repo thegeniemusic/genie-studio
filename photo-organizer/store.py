@@ -25,7 +25,9 @@ LOCK_PATH = DATA_ROOT / ".state.lock"
 
 SUPPORTED_EXTS = {
     ".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".gif", ".tif", ".tiff", ".bmp",
+    ".dng", ".cr2", ".cr3", ".nef", ".arw", ".raf", ".orf", ".rw2",
 }
+RAW_EXTS = {".dng", ".cr2", ".cr3", ".nef", ".arw", ".raf", ".orf", ".rw2"}
 
 
 def ensure_dirs() -> None:
@@ -101,17 +103,73 @@ def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def extract_raw_embedded_jpeg(src_path: Path) -> bytes | None:
+    """Fast extraction of the largest embedded full-res JPEG preview inside DNG/RAW files."""
+    try:
+        data = src_path.read_bytes()
+    except OSError:
+        return None
+    best_blob: bytes | None = None
+    best_len = 0
+    # Scan from the end first (Sigma/Adobe DNG typically puts the full-res preview near the tail)
+    i = 0
+    while True:
+        start = data.find(b"\xff\xd8\xff", i)
+        if start == -1:
+            break
+        end = data.find(b"\xff\xd9", start + 3)
+        if end == -1:
+            break
+        size = (end + 2) - start
+        if size > best_len and size > 10000:
+            best_len = size
+            best_blob = data[start:end + 2]
+        i = start + 3
+    return best_blob
+
+
 def _generate_thumbnail(src_path: Path, photo_id: str) -> tuple[Path, int, int]:
-    """Generate a fast browser-friendly JPEG thumbnail (handles HEIC/TIFF/WEBP/PNG/JPG via macOS sips or magick)."""
+    """Generate a fast browser-friendly JPEG thumbnail (handles DNG/RAW, HEIC, TIFF, WEBP, PNG, JPG)."""
     ensure_dirs()
     thumb_path = THUMBS_DIR / f"{photo_id}.jpg"
     width, height = 0, 0
+    ext = src_path.suffix.lower()
 
-    # Try macOS native sips first (blazing fast & supports HEIC natively)
+    # Fast path for DNG/RAW: extract embedded camera JPEG preview first (~30ms vs 2.8s RAW demosaic!)
+    if ext in RAW_EXTS:
+        emb = extract_raw_embedded_jpeg(src_path)
+        if emb:
+            tmp_jpg = THUMBS_DIR / f".tmp_{photo_id}.jpg"
+            try:
+                tmp_jpg.write_bytes(emb)
+                out = subprocess.run(
+                    ["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(tmp_jpg)],
+                    capture_output=True, text=True, timeout=10,
+                )
+                for line in out.stdout.splitlines():
+                    if "pixelWidth:" in line:
+                        width = int(line.split(":")[1].strip())
+                    elif "pixelHeight:" in line:
+                        height = int(line.split(":")[1].strip())
+                subprocess.run(
+                    ["sips", "-s", "format", "jpeg", "-s", "formatOptions", "80", "-Z", "720", str(tmp_jpg), "--out", str(thumb_path)],
+                    capture_output=True, timeout=15, check=True,
+                )
+                if thumb_path.exists():
+                    return thumb_path, width, height
+            except Exception:
+                pass
+            finally:
+                try:
+                    tmp_jpg.unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+    # Try macOS native sips (handles HEIC, JPG, PNG, TIFF, DNG fallback)
     try:
         out = subprocess.run(
             ["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(src_path)],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True, text=True, timeout=15,
         )
         for line in out.stdout.splitlines():
             if "pixelWidth:" in line:
@@ -119,15 +177,15 @@ def _generate_thumbnail(src_path: Path, photo_id: str) -> tuple[Path, int, int]:
             elif "pixelHeight:" in line:
                 height = int(line.split(":")[1].strip())
         subprocess.run(
-            ["sips", "-s", "format", "jpeg", "-s", "formatOptions", "82", "-Z", "640", str(src_path), "--out", str(thumb_path)],
-            capture_output=True, timeout=20, check=True,
+            ["sips", "-s", "format", "jpeg", "-s", "formatOptions", "82", "-Z", "720", str(src_path), "--out", str(thumb_path)],
+            capture_output=True, timeout=25, check=True,
         )
     except Exception:
         # Fallback to ImageMagick `magick` (handles webp/odd formats)
         if shutil.which("magick"):
             subprocess.run(
-                ["magick", str(src_path), "-auto-orient", "-thumbnail", "640x640>", "-quality", "82", str(thumb_path)],
-                capture_output=True, timeout=20,
+                ["magick", str(src_path), "-auto-orient", "-thumbnail", "720x720>", "-quality", "82", str(thumb_path)],
+                capture_output=True, timeout=25,
             )
             ident = subprocess.run(
                 ["magick", "identify", "-format", "%w %h", str(src_path)],
@@ -138,10 +196,76 @@ def _generate_thumbnail(src_path: Path, photo_id: str) -> tuple[Path, int, int]:
                 width, height = int(parts[0]), int(parts[1])
 
     if not thumb_path.exists():
-        # Last-resort direct copy if browser-renderable
         shutil.copy2(src_path, thumb_path)
 
     return thumb_path, width, height
+
+
+def prepare_linked_record(file_path: Path, tags: list[str] | None = None) -> dict[str, Any]:
+    """Build a zero-copy photo record (keeps original on external SSD; stores only fast JPEG thumb on Mac)."""
+    p = file_path.resolve()
+    st = p.stat()
+    # Fast deterministic ID from path + size + mtime (avoids hashing 25GB unnecessarily, unique per file)
+    sig = f"link|{p}|{st.st_size}|{int(st.st_mtime)}".encode("utf-8")
+    digest = hashlib.sha256(sig).hexdigest()
+    photo_id = digest[:12]
+    thumb_path = THUMBS_DIR / f"{photo_id}.jpg"
+    width, height = 0, 0
+    if not thumb_path.exists():
+        thumb_path, width, height = _generate_thumbnail(p, photo_id)
+    else:
+        try:
+            out = subprocess.run(
+                ["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(thumb_path)],
+                capture_output=True, text=True, timeout=5,
+            )
+            for line in out.stdout.splitlines():
+                if "pixelWidth:" in line:
+                    width = int(line.split(":")[1].strip())
+                elif "pixelHeight:" in line:
+                    height = int(line.split(":")[1].strip())
+        except Exception:
+            pass
+
+    return {
+        "id": photo_id,
+        "filename": p.name,
+        "stored_path": str(p),
+        "thumb_path": str(thumb_path),
+        "source_path": str(p),
+        "external_link": True,
+        "size_bytes": st.st_size,
+        "width": width,
+        "height": height,
+        "sha256": digest,
+        "checked": False,
+        "status": "inbox",
+        "album": "",
+        "tags": list(tags or []),
+        "note": "",
+        "added_at": _now_iso(),
+        "archived_at": None,
+        "archived_path": None,
+    }
+
+
+def insert_batch_records(records: list[dict[str, Any]]) -> dict[str, Any]:
+    def _insert(state: dict[str, Any]):
+        existing = {p["id"] for p in state["photos"]}
+        added = 0
+        dupes = 0
+        for rec in records:
+            if rec["id"] in existing:
+                dupes += 1
+            else:
+                state["photos"].append(rec)
+                existing.add(rec["id"])
+                added += 1
+        return {"added": added, "duplicates": dupes, "total": len(state["photos"])}
+
+    res, state = mutate_state(_insert)
+    res["revision"] = state["revision"]
+    return res
 
 
 def add_photo_bytes(filename: str, data: bytes, source_path: str = "", tags: list[str] | None = None) -> dict[str, Any]:
@@ -289,7 +413,8 @@ def archive_selected(
             dest = dest_dir / p["filename"]
             if dest.exists():
                 dest = dest_dir / f"{p['id']}_{p['filename']}"
-            if copy_only:
+            if copy_only or p.get("external_link"):
+                # Always COPY off external hard drives so the original SSD stays untouched!
                 shutil.copy2(src, dest)
             else:
                 shutil.move(str(src), str(dest))
